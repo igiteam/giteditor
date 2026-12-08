@@ -288,6 +288,8 @@
     margin-bottom: 6px;
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     flex-shrink: 0;
   }
   .commit-row {
@@ -312,6 +314,62 @@
     min-height: 0;
     height: 100%;
   }
+
+  /* Full Raw File View (replaces day table when inspecting a file) */
+  #rawFileView {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #rawFileView.active { display: flex; }
+  #rawToolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    background: var(--bar-bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+  }
+  .mini-btn {
+    font: inherit;
+    font-size: 11px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--btn-bg);
+    color: var(--fg);
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .mini-btn:hover { background: var(--btn-hover); }
+  #rawFullContent {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: var(--card-bg);
+    white-space: pre;
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  #dayCalendarWrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  #dayCalendarWrap.hidden { display: none; }
   .day-calendar-table {
     width: 100%;
     border-collapse: collapse;
@@ -525,6 +583,7 @@
     align-items: center;
     flex-shrink: 0;
   }
+  .dock-actions { display: flex; align-items: center; gap: 6px; }
   #geminiBody {
     flex: 1;
     display: grid;
@@ -581,11 +640,10 @@
   <button id="toggle">Links: off</button>
   <button id="copyRaw" disabled title="Copy the raw URL (or the GitHub tree API JSON URL if nothing is selected)">Copy Raw</button>
   <button id="openRaw" disabled title="Open the raw URL (or the GitHub tree API JSON URL) in a new tab">Open Raw</button>
-  <button id="compileBtn" class="action-accent" title="Open GitHub Actions & dispatch build workflow">Compile</button>
+  <button id="compileBtn" class="action-accent" title="Open GitHub Actions &amp; dispatch build workflow">Compile</button>
   <button id="playRemakeBtn" class="action-accent" title="Open https://owner.github.io/repo/ in a new tab">Play Remake</button>
   <button id="playHostBtn" class="drive-accent" title="Open HostGame runner in a new tab">Play HostGame</button>
   <button id="playTargetBtn" class="drive-accent" title="Open Game-to-Remake runner in a new tab">Play Game-to-Remake</button>
-  <button id="resetLayoutBtn" title="Reset split sizes (or double-click a divider to collapse/expand)">Reset Splits</button>
 </div>
 
 <div id="status">
@@ -618,24 +676,37 @@
           <div id="timelineList"><span class="dim">Load a repo to see commits.</span></div>
         </div>
         <div id="diffCol">
-          <div class="pane-label">
-            <span id="diffTitle">Day Timeline &amp; Diffs</span>
-            <span id="selectedFileInfo" class="dim"></span>
+          <div id="rawFileView">
+            <div id="rawToolbar">
+              <span id="rawFilePathLabel">Raw File</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <a id="rawNewTabLink" class="mini-btn" href="#" target="_blank" rel="noopener noreferrer">New Tab</a>
+                <button id="backToDiffsBtn" class="mini-btn" type="button">Diffs</button>
+              </div>
+            </div>
+            <pre id="rawFullContent"></pre>
           </div>
-          <table class="day-calendar-table">
-            <thead>
-              <tr>
-                <th>Date / Time</th>
-                <th>Day Diffs (Stacked Vertically)</th>
-              </tr>
-            </thead>
-            <tbody id="dayCalendarBody">
-              <tr>
-                <td class="day-time-cell dim">—</td>
-                <td class="dim">Load a repository or click a commit/file to view daily stacked diffs.</td>
-              </tr>
-            </tbody>
-          </table>
+
+          <div id="dayCalendarWrap">
+            <div class="pane-label">
+              <span id="diffTitle">Day Timeline &amp; Diffs</span>
+              <span id="selectedFileInfo" class="dim"></span>
+            </div>
+            <table class="day-calendar-table">
+              <thead>
+                <tr>
+                  <th>Date / Time</th>
+                  <th>Day Diffs (Stacked Vertically)</th>
+                </tr>
+              </thead>
+              <tbody id="dayCalendarBody">
+                <tr>
+                  <td class="day-time-cell dim">—</td>
+                  <td class="dim">Load a repository or click a commit to view daily stacked diffs.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -665,7 +736,10 @@
     <div id="geminiDock">
       <div id="geminiDockHead">
         <span>GitEditor Gemini (TreeGit + TreeDrive + Media + Diff Context)</span>
-        <button id="openVideoFromGem" style="font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;">Open SD/HD Editor</button>
+        <div class="dock-actions">
+          <button id="resetLayoutBtn" class="mini-btn" type="button" title="Reset split sizes" aria-label="Reset split sizes">◫</button>
+          <button id="openVideoFromGem" class="mini-btn" type="button">Open SD/HD Editor</button>
+        </div>
       </div>
       <div id="geminiBody">
         <div id="geminiOutput" class="dim">Ask Gemini about the selected file, diff patch, images/videos, or merged Google Drive assets.</div>
@@ -739,6 +813,12 @@
   const commitCountEl = document.getElementById("commitCount");
   const diffTitleEl = document.getElementById("diffTitle");
   const selectedFileInfoEl = document.getElementById("selectedFileInfo");
+  const rawFileViewEl = document.getElementById("rawFileView");
+  const rawFilePathLabelEl = document.getElementById("rawFilePathLabel");
+  const rawNewTabLinkEl = document.getElementById("rawNewTabLink");
+  const backToDiffsBtn = document.getElementById("backToDiffsBtn");
+  const rawFullContentEl = document.getElementById("rawFullContent");
+  const dayCalendarWrapEl = document.getElementById("dayCalendarWrap");
   const dayCalendarBodyEl = document.getElementById("dayCalendarBody");
   const geminiOutputEl = document.getElementById("geminiOutput");
   const geminiPromptEl = document.getElementById("geminiPrompt");
@@ -758,6 +838,22 @@
   let selectedDayFilter = null;
   let latestContextText = "";
   let abortController = null;
+
+  function showDiffCalendarMode() {
+    rawFileViewEl.classList.remove("active");
+    dayCalendarWrapEl.classList.remove("hidden");
+  }
+
+  function showFullRawMode(label, href, content) {
+    dayCalendarWrapEl.classList.add("hidden");
+    rawFileViewEl.classList.add("active");
+    rawFilePathLabelEl.textContent = label;
+    rawNewTabLinkEl.href = href || "#";
+    rawFullContentEl.textContent = content;
+    rawFullContentEl.scrollTop = 0;
+  }
+
+  backToDiffsBtn.addEventListener("click", showDiffCalendarMode);
 
   // ---------- Resizable Split Panes ----------
   let splitState = { treePct: 32, geminiPx: 215 };
@@ -933,7 +1029,6 @@
     statusEl.className = isError ? "error" : "";
   }
 
-  // Only actual Google Drive snapshot entries are tagged [Drive]
   function isImagePath(path) {
     const name = path.split("/").pop() || "";
     return IMAGE_EXTENSIONS.test(name);
@@ -1087,6 +1182,7 @@
     selectedIsDir = false;
     activeCommitSha = null;
     selectedDayFilter = null;
+    showDiffCalendarMode();
     setRawButtons(false);
     refreshBtn.disabled = true;
     loadBtn.disabled = true;
@@ -1655,34 +1751,36 @@
       return;
     }
     activateTab("diffs");
+
     if (isDir) {
+      const ghTreeUrl = "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/tree/" + repoInfo.branch + "/" + path;
       latestContextText = "Directory: " + path + "/";
-      dayCalendarBodyEl.innerHTML = '<tr><td class="day-time-cell">DIR</td><td>' + escapeHtml(path) + '/</td></tr>';
+      showFullRawMode(path + "/", ghTreeUrl, "Directory: " + path + "/");
       return;
     }
+
     const meta = files.find(function (f) { return f.path === path; });
     if (meta && meta.inDrive) {
+      const driveHref = meta.driveUrl || "#";
       const infoTxt =
         "Google Drive Asset: " + path + "\n" +
         "Size: " + (meta.size || "unknown") + " bytes\n" +
         "URL: " + (meta.driveUrl || "(not in snapshot)");
       latestContextText = infoTxt;
-      dayCalendarBodyEl.innerHTML =
-        '<tr><td class="day-time-cell" style="color:var(--drive-green)">DRIVE</td><td><div class="day-diff-card"><div class="day-diff-head"><span>' +
-        escapeHtml(path) + '</span><span>' + escapeHtml(String(meta.size || "unknown")) + ' bytes</span></div><div class="diff-lines">' +
-        escapeHtml(infoTxt) + '</div></div></td></tr>';
+      showFullRawMode(path + " [Drive]", driveHref, infoTxt);
       return;
     }
+
+    const rUrl = rawFileUrl(path);
+    showFullRawMode(path, rUrl, "Loading full raw file…");
     try {
-      const res = await fetch(rawFileUrl(path));
+      const res = await fetch(rUrl);
       const txt = await res.text();
-      latestContextText = txt.slice(0, 20000);
-      dayCalendarBodyEl.innerHTML =
-        '<tr><td class="day-time-cell">RAW</td><td><div class="day-diff-card"><div class="day-diff-head"><span>' +
-        escapeHtml(path) + '</span><span>raw</span></div><pre class="diff-lines">' +
-        escapeHtml(latestContextText) + '</pre></div></td></tr>';
+      latestContextText = txt.slice(0, 6000);
+      showFullRawMode(path, rUrl, txt);
     } catch (e) {
       latestContextText = "Could not load raw file: " + e.message;
+      showFullRawMode(path, rUrl, "Could not load raw file: " + e.message);
     }
   }
 
@@ -1703,6 +1801,7 @@
     if (selectedPath === path) {
       selectedPath = null;
       selectedIsDir = false;
+      showDiffCalendarMode();
     } else {
       selectedPath = path;
       selectedIsDir = isDir;
@@ -1742,12 +1841,12 @@
   }
 
   async function renderDayCalendarTable(commits, focusDayOrSha) {
+    showDiffCalendarMode();
     if (!repoInfo || !commits.length) {
       dayCalendarBodyEl.innerHTML = '<tr><td colspan="2" class="dim">No commits found for this repository.</td></tr>';
       return;
     }
 
-    // Group commits by YYYY-MM-DD (most recent days first)
     const groups = new Map();
     commits.forEach(function (c) {
       const rawDate = (c.commit && c.commit.author && c.commit.author.date) || "unknown";
@@ -1760,8 +1859,7 @@
     if (focusDayOrSha) {
       const matchedCommit = commits.find(function (c) { return c.sha === focusDayOrSha; });
       if (matchedCommit) {
-        const d = ((matchedCommit.commit && matchedCommit.commit.author && matchedCommit.commit.author.date) || "").slice(0, 10);
-        targetDay = d;
+        targetDay = ((matchedCommit.commit && matchedCommit.commit.author && matchedCommit.commit.author.date) || "").slice(0, 10);
       } else {
         targetDay = focusDayOrSha;
       }
@@ -1775,7 +1873,6 @@
       ? "Day Diffs (" + targetDay + " first · stacked vertically)"
       : "Daily Timeline Diffs (stacked vertically)";
 
-    // Fetch commit details for top visible days (up to 6 commits so rate limits stay friendly)
     const detailMap = new Map();
     const toFetch = daysToRender.slice(0, 3).flatMap(function (entry) { return entry[1]; }).slice(0, 6);
     await Promise.all(toFetch.map(async function (c) {
@@ -1839,6 +1936,7 @@
     activeCommitSha = sha;
     selectedDayFilter = day;
     activateTab("diffs");
+    showDiffCalendarMode();
     timelineListEl.querySelectorAll(".commit-row").forEach(function (r) { r.classList.remove("active"); });
     row.classList.add("active");
 
