@@ -42,6 +42,9 @@
     --drive-green: #1a7f37; --drive-bg: rgba(26, 127, 55, 0.10);
     --badge-bg: #1f6feb22; --badge-fg: #1f6feb; --badge-border: #1f6feb44;
     --resizer-bg: #e5e7eb; --resizer-hover: #9ca3af;
+    --diff-add-bg: rgba(26, 127, 55, 0.14); --diff-add-fg: #1a7f37;
+    --diff-del-bg: rgba(207, 34, 46, 0.14); --diff-del-fg: #cf222e;
+    --diff-meta-fg: #0969da;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -52,6 +55,9 @@
       --drive-green: #3fb950; --drive-bg: rgba(63, 185, 80, 0.12);
       --badge-bg: #1f6feb33; --badge-fg: #58a6ff; --badge-border: #1f6feb66;
       --resizer-bg: #1e293b; --resizer-hover: #334155;
+      --diff-add-bg: rgba(63, 185, 80, 0.16); --diff-add-fg: #3fb950;
+      --diff-del-bg: rgba(248, 81, 73, 0.16); --diff-del-fg: #ff7b72;
+      --diff-meta-fg: #58a6ff;
     }
   }
   * { box-sizing: border-box; }
@@ -147,7 +153,7 @@
     overflow: hidden;
   }
   #leftTreePane {
-    width: 34%;
+    width: 32%;
     min-width: 28px;
     height: 100%;
     flex: 0 0 auto;
@@ -208,7 +214,7 @@
   #tree .folder { color: #0550ae; }
   #tree .file { color: var(--fg); }
   #tree .drive-item { color: var(--drive-green); background: var(--drive-bg); border-radius: 2px; }
-  #tree .drive-tag { font-size: 10px; opacity: 0.85; }
+  #tree .drive-tag { font-size: 10px; opacity: 0.9; }
   #tree a { color: inherit; text-decoration: none; }
   #tree a:hover { text-decoration: underline; }
   #tree .html-link { color: #8250df; }
@@ -259,11 +265,13 @@
   }
   .stage-view.active { display: flex; }
 
+  /* Timeline listview on left + Full-height vertical day/time diff calendar table on right */
   #viewDiffs.active {
     display: grid;
     grid-template-columns: 215px 1fr;
     min-height: 0;
     height: 100%;
+    overflow: hidden;
   }
   #timelineCol {
     border-right: 1px solid var(--border);
@@ -295,41 +303,81 @@
   }
 
   #diffCol {
-    overflow: hidden;
-    padding: 6px 8px 8px;
+    overflow: auto;
+    padding: 6px 8px 12px;
     font-size: 12px;
     display: flex;
     flex-direction: column;
+    gap: 8px;
     min-height: 0;
     height: 100%;
   }
-  table.diff-table {
+  .day-calendar-table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 8px;
     font-size: 11.5px;
-    flex-shrink: 0;
+    flex: 1 0 auto;
   }
-  table.diff-table th, table.diff-table td {
+  .day-calendar-table th, .day-calendar-table td {
     border: 1px solid var(--border);
-    padding: 3px 6px;
+    padding: 6px 8px;
+    vertical-align: top;
     text-align: left;
   }
-  pre.patch-box {
-    margin: 0;
-    padding: 8px 10px;
+  .day-calendar-table th {
+    background: var(--bar-bg);
+    color: var(--status);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .day-time-cell {
+    width: 112px;
+    white-space: nowrap;
+    color: var(--diff-meta-fg);
+    font-weight: 600;
+  }
+  .day-diff-card {
     border: 1px solid var(--border);
-    border-radius: 3px;
+    border-radius: 4px;
     background: var(--card-bg);
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .day-diff-card:last-child { margin-bottom: 0; }
+  .day-diff-head {
+    padding: 4px 8px;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .diff-lines {
+    margin: 0;
+    padding: 6px 8px;
+    font-size: 11.5px;
     white-space: pre-wrap;
     word-break: break-word;
-    flex: 1 1 auto;
-    min-height: 100px;
-    max-height: none;
-    height: 100%;
-    overflow: auto;
-    font-size: 12px;
+    overflow-x: auto;
   }
+  .diff-line-add {
+    display: block;
+    background: var(--diff-add-bg);
+    color: var(--diff-add-fg);
+  }
+  .diff-line-del {
+    display: block;
+    background: var(--diff-del-bg);
+    color: var(--diff-del-fg);
+  }
+  .diff-line-hunk {
+    display: block;
+    color: var(--diff-meta-fg);
+  }
+  .stat-add { color: var(--diff-add-fg); font-weight: 600; }
+  .stat-del { color: var(--diff-del-fg); font-weight: 600; }
 
   .gallery-scroll { flex: 1; overflow: auto; padding: 10px; }
   .media-grid {
@@ -348,10 +396,14 @@
     box-shadow: var(--shadow);
     display: flex;
     flex-direction: column;
-    transition: border-color 0.15s;
+    transition: border-color 0.15s, box-shadow 0.2s;
   }
   .card:hover { border-color: #58a6ff; }
   .card.drive-card { border-color: var(--drive-green); }
+  .card.focused-media {
+    outline: 2px solid #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+  }
   .img-wrap, .video-wrap {
     position: relative;
     width: 100%;
@@ -529,11 +581,10 @@
   <button id="toggle">Links: off</button>
   <button id="copyRaw" disabled title="Copy the raw URL (or the GitHub tree API JSON URL if nothing is selected)">Copy Raw</button>
   <button id="openRaw" disabled title="Open the raw URL (or the GitHub tree API JSON URL) in a new tab">Open Raw</button>
-  <button id="compileBtn" class="action-accent" title="Trigger GitHub Actions remake compile workflow">Compile</button>
-  <button id="playRemakeBtn" class="action-accent" title="Open GameRemake WebAssembly / GitHub Pages build">Play Remake</button>
-  <button id="playHostBtn" class="drive-accent" title="Open HostGame emulator / ISO runner">Play HostGame</button>
-  <button id="playTargetBtn" class="drive-accent" title="Open Game-to-Remake target game emulator / ISO runner">Play Game-to-Remake</button>
-  <button id="videoLabBtn" class="drive-accent" title="Open SD/HD & Starlight Mini video editor modal">Video Lab</button>
+  <button id="compileBtn" class="action-accent" title="Open GitHub Actions & dispatch build workflow">Compile</button>
+  <button id="playRemakeBtn" class="action-accent" title="Open https://owner.github.io/repo/ in a new tab">Play Remake</button>
+  <button id="playHostBtn" class="drive-accent" title="Open HostGame runner in a new tab">Play HostGame</button>
+  <button id="playTargetBtn" class="drive-accent" title="Open Game-to-Remake runner in a new tab">Play Game-to-Remake</button>
   <button id="resetLayoutBtn" title="Reset split sizes (or double-click a divider to collapse/expand)">Reset Splits</button>
 </div>
 
@@ -567,16 +618,24 @@
           <div id="timelineList"><span class="dim">Load a repo to see commits.</span></div>
         </div>
         <div id="diffCol">
-          <div class="pane-label"><span id="diffTitle">File Diffs &amp; Inspector</span><span id="selectedFileInfo" class="dim"></span></div>
-          <table class="diff-table">
+          <div class="pane-label">
+            <span id="diffTitle">Day Timeline &amp; Diffs</span>
+            <span id="selectedFileInfo" class="dim"></span>
+          </div>
+          <table class="day-calendar-table">
             <thead>
-              <tr><th>File</th><th>Source</th><th>Status</th><th>+ / -</th></tr>
+              <tr>
+                <th>Date / Time</th>
+                <th>Day Diffs (Stacked Vertically)</th>
+              </tr>
             </thead>
-            <tbody id="diffRows">
-              <tr><td colspan="4" class="dim">Select a commit on the left to list changed files.</td></tr>
+            <tbody id="dayCalendarBody">
+              <tr>
+                <td class="day-time-cell dim">—</td>
+                <td class="dim">Load a repository or click a commit/file to view daily stacked diffs.</td>
+              </tr>
             </tbody>
           </table>
-          <pre id="patchBox" class="patch-box dim">Select a file in the tree or diff table to view content or patch.</pre>
         </div>
       </div>
 
@@ -634,6 +693,8 @@
   const API = "https://api.github.com";
   const PREVIEW = "https://htmlpreview.github.io/?";
   const RAW = "https://raw.githubusercontent.com/";
+  const SDHD_BASE = "https://igiteam.github.io/sdhd/";
+  const HTML_RUNNER_BASE = "https://igiteam.github.io/html?url=";
   const BASE_TITLE = "GitEditor";
   const SPLIT_STORAGE_KEY = "giteditor_splits_v1";
 
@@ -678,8 +739,7 @@
   const commitCountEl = document.getElementById("commitCount");
   const diffTitleEl = document.getElementById("diffTitle");
   const selectedFileInfoEl = document.getElementById("selectedFileInfo");
-  const diffRowsEl = document.getElementById("diffRows");
-  const patchBoxEl = document.getElementById("patchBox");
+  const dayCalendarBodyEl = document.getElementById("dayCalendarBody");
   const geminiOutputEl = document.getElementById("geminiOutput");
   const geminiPromptEl = document.getElementById("geminiPrompt");
   const sendGeminiBtn = document.getElementById("sendGeminiBtn");
@@ -690,13 +750,17 @@
 
   let repoInfo = null;
   let files = [];
+  let commitsList = [];
   let linksOn = false;
   let selectedPath = null;
   let selectedIsDir = false;
   let activeCommitSha = null;
+  let selectedDayFilter = null;
+  let latestContextText = "";
   let abortController = null;
 
-  let splitState = { treePct: 34, geminiPx: 215 };
+  // ---------- Resizable Split Panes ----------
+  let splitState = { treePct: 32, geminiPx: 215 };
 
   function loadSplits() {
     try {
@@ -725,7 +789,7 @@
   }
 
   resetLayoutBtn.addEventListener("click", function () {
-    splitState = { treePct: 34, geminiPx: 215 };
+    splitState = { treePct: 32, geminiPx: 215 };
     applySplits();
     saveSplits();
   });
@@ -743,7 +807,7 @@
     });
     resizerTreeEl.addEventListener("dblclick", function () {
       const totalW = workbenchEl.clientWidth || window.innerWidth;
-      splitState.treePct = leftTreePaneEl.clientWidth <= 32 ? 34 : (24 / totalW) * 100;
+      splitState.treePct = leftTreePaneEl.clientWidth <= 32 ? 32 : (24 / totalW) * 100;
       applySplits();
       saveSplits();
     });
@@ -799,6 +863,7 @@
 
   window.addEventListener("resize", applySplits);
 
+  // ---------- Storage & URL Recognition ----------
   ["url", "driveSnap"].forEach(function (id) {
     const saved = localStorage.getItem("giteditor_" + id);
     const el = document.getElementById(id);
@@ -829,8 +894,7 @@
 
     const tabParam = (q.get("tab") || q.get("scope") || h.get("tab") || "").toLowerCase();
     if (tabParam === "images" || tabParam === "videos" || tabParam === "diffs") {
-      const btn = document.querySelector('.tab-btn[data-tab="' + tabParam + '"]');
-      if (btn) btn.click();
+      activateTab(tabParam);
     }
 
     if (ghParam || gemParam || q.get("gh") || q.get("token") || q.get("gem") || q.get("gemkey")) {
@@ -854,14 +918,22 @@
     return initial;
   }
 
+  function activateTab(target) {
+    document.querySelectorAll(".tab-btn").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-tab") === target);
+    });
+    document.querySelectorAll(".stage-view").forEach(function (v) { v.classList.remove("active"); });
+    if (target === "diffs") document.getElementById("viewDiffs").classList.add("active");
+    if (target === "images") document.getElementById("viewImages").classList.add("active");
+    if (target === "videos") document.getElementById("viewVideos").classList.add("active");
+  }
+
   function setStatus(msg, isError) {
     statusTextEl.textContent = msg || "";
     statusEl.className = isError ? "error" : "";
   }
 
-  function isDriveAssetPath(p) {
-    return /\.(iso|bin|cue|mdf|mds|wbfs|rvz|chd|bik|smk|mp4|mkv|webm|png|jpg|jpeg|webp|wav|ogg|pak|wad|upk|gr2|7z|zip)$/i.test(p);
-  }
+  // Only actual Google Drive snapshot entries are tagged [Drive]
   function isImagePath(path) {
     const name = path.split("/").pop() || "";
     return IMAGE_EXTENSIONS.test(name);
@@ -877,13 +949,7 @@
 
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const target = btn.getAttribute("data-tab");
-      document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
-      document.querySelectorAll(".stage-view").forEach(function (v) { v.classList.remove("active"); });
-      if (target === "diffs") document.getElementById("viewDiffs").classList.add("active");
-      if (target === "images") document.getElementById("viewImages").classList.add("active");
-      if (target === "videos") document.getElementById("viewVideos").classList.add("active");
+      activateTab(btn.getAttribute("data-tab"));
     });
   });
 
@@ -1015,9 +1081,12 @@
     treeEl.textContent = "";
     clearMediaGrids();
     files = [];
+    commitsList = [];
     repoInfo = null;
     selectedPath = null;
     selectedIsDir = false;
+    activeCommitSha = null;
+    selectedDayFilter = null;
     setRawButtons(false);
     refreshBtn.disabled = true;
     loadBtn.disabled = true;
@@ -1062,7 +1131,7 @@
       syncUrl(opts.push === true);
 
       const [commitsData, driveMatches] = await Promise.all([
-        gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/commits?per_page=20", signal).catch(function () { return []; }),
+        gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/commits?per_page=25", signal).catch(function () { return []; }),
         loadDriveSnapshot(repoInfo.repo, signal)
       ]);
 
@@ -1098,9 +1167,11 @@
       setRawButtons(true);
       refreshBtn.disabled = false;
 
+      commitsList = Array.isArray(commitsData) ? commitsData : [];
       render();
       renderMediaGalleries();
-      renderTimeline(Array.isArray(commitsData) ? commitsData : []);
+      renderTimeline(commitsList);
+      await renderDayCalendarTable(commitsList, null);
     } catch (err) {
       if (err.name === "AbortError") return;
       document.title = BASE_TITLE;
@@ -1250,13 +1321,13 @@
         const indent = "  ".repeat(depth);
         const branchChar = depth === 0 ? "" : (isLast ? "└─ " : "├─ ");
         const fullPath = prefixPath ? prefixPath + "/" + name : name;
-        const showGreen = child.inDrive || (child.type === "file" && isDriveAssetPath(name));
+        const isActuallyDrive = Boolean(child.inDrive);
 
-        const clsName = showGreen
+        const clsName = isActuallyDrive
           ? "drive-item"
           : (child.type === "dir" ? "folder" : "file");
         const suffix = child.type === "dir" ? "/" : "";
-        const badge = showGreen ? ' <span class="drive-tag">[Drive]</span>' : "";
+        const badge = isActuallyDrive ? ' <span class="drive-tag">[Drive]</span>' : "";
         const label = '<span class="' + clsName + '">' + escapeHtml(name + suffix) + "</span>" + badge;
 
         const isSelected = (selectedPath === fullPath);
@@ -1266,7 +1337,7 @@
         let inner;
         if (linksOn) {
           const href = hrefFor(fullPath, child.type === "dir", child);
-          const cls = (child.type === "file" && isHtml(name) && !showGreen) ? "html-link" : "";
+          const cls = (child.type === "file" && isHtml(name) && !isActuallyDrive) ? "html-link" : "";
           inner = '<a class="' + cls + '" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>";
         } else {
           inner = label;
@@ -1293,6 +1364,23 @@
       return URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
     } catch (e) {
       return null;
+    }
+  }
+
+  function focusMediaCard(tabName, path) {
+    activateTab(tabName);
+    const grid = tabName === "images" ? imagesGridEl : videosGridEl;
+    grid.querySelectorAll(".card.focused-media").forEach(function (c) {
+      c.classList.remove("focused-media");
+    });
+    const cards = grid.querySelectorAll(".card");
+    for (let i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute("data-path") === path) {
+        cards[i].classList.add("focused-media");
+        cards[i].scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(function () { cards[i].classList.remove("focused-media"); }, 2200);
+        break;
+      }
     }
   }
 
@@ -1348,6 +1436,7 @@
       images.forEach(function (img) {
         const card = document.createElement("div");
         card.className = "card" + (img.inDrive ? " drive-card" : "");
+        card.setAttribute("data-path", img.path);
 
         const wrap = document.createElement("div");
         wrap.className = "img-wrap";
@@ -1461,6 +1550,7 @@
       videos.forEach(function (vid) {
         const card = document.createElement("div");
         card.className = "card" + (vid.inDrive ? " drive-card" : "");
+        card.setAttribute("data-path", vid.path);
 
         const wrap = document.createElement("div");
         wrap.className = "video-wrap";
@@ -1537,36 +1627,62 @@
     }
   }
 
+  function colorizePatch(patchText) {
+    if (!patchText) return '<span class="dim">(Binary or large asset; no text diff)</span>';
+    return patchText.split("\n").map(function (line) {
+      const esc = escapeHtml(line);
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        return '<span class="diff-line-add">' + esc + '</span>';
+      }
+      if (line.startsWith("-") && !line.startsWith("---")) {
+        return '<span class="diff-line-del">' + esc + '</span>';
+      }
+      if (line.startsWith("@@")) {
+        return '<span class="diff-line-hunk">' + esc + '</span>';
+      }
+      return esc;
+    }).join("\n");
+  }
+
   async function inspectSelectedFile(path, isDir) {
     selectedFileInfoEl.textContent = path + (isDir ? "/" : "");
-    patchBoxEl.classList.remove("dim");
+    if (!isDir && isImagePath(path)) {
+      focusMediaCard("images", path);
+      return;
+    }
+    if (!isDir && isVideoPath(path)) {
+      focusMediaCard("videos", path);
+      return;
+    }
+    activateTab("diffs");
     if (isDir) {
-      patchBoxEl.textContent = "Directory: " + path + "/\nSelect a file to inspect raw contents or Drive asset info.";
+      latestContextText = "Directory: " + path + "/";
+      dayCalendarBodyEl.innerHTML = '<tr><td class="day-time-cell">DIR</td><td>' + escapeHtml(path) + '/</td></tr>';
       return;
     }
     const meta = files.find(function (f) { return f.path === path; });
     if (meta && meta.inDrive) {
-      patchBoxEl.textContent =
+      const infoTxt =
         "Google Drive Asset: " + path + "\n" +
         "Size: " + (meta.size || "unknown") + " bytes\n" +
-        "URL: " + (meta.driveUrl || "(not in snapshot)") + "\n" +
-        "Actions: Use Play HostGame / Game-to-Remake for ISOs or Open SD/HD Editor for video/cutscenes.";
+        "URL: " + (meta.driveUrl || "(not in snapshot)");
+      latestContextText = infoTxt;
+      dayCalendarBodyEl.innerHTML =
+        '<tr><td class="day-time-cell" style="color:var(--drive-green)">DRIVE</td><td><div class="day-diff-card"><div class="day-diff-head"><span>' +
+        escapeHtml(path) + '</span><span>' + escapeHtml(String(meta.size || "unknown")) + ' bytes</span></div><div class="diff-lines">' +
+        escapeHtml(infoTxt) + '</div></div></td></tr>';
       return;
     }
-    if (isImagePath(path) || isVideoPath(path)) {
-      patchBoxEl.textContent =
-        "Media File: " + path + "\n" +
-        "Raw URL: " + rawFileUrl(path) + "\n" +
-        "Switch to the Images or Videos tab above to preview or copy Markdown links.";
-      return;
-    }
-    patchBoxEl.textContent = "Fetching raw file…";
     try {
       const res = await fetch(rawFileUrl(path));
       const txt = await res.text();
-      patchBoxEl.textContent = txt.slice(0, 20000);
+      latestContextText = txt.slice(0, 20000);
+      dayCalendarBodyEl.innerHTML =
+        '<tr><td class="day-time-cell">RAW</td><td><div class="day-diff-card"><div class="day-diff-head"><span>' +
+        escapeHtml(path) + '</span><span>raw</span></div><pre class="diff-lines">' +
+        escapeHtml(latestContextText) + '</pre></div></td></tr>';
     } catch (e) {
-      patchBoxEl.textContent = "Could not load raw file: " + e.message;
+      latestContextText = "Could not load raw file: " + e.message;
     }
   }
 
@@ -1606,6 +1722,7 @@
     }
   }
 
+  // ---------- Timeline list + Vertical Day/Time Calendar Diff Table ----------
   function renderTimeline(commits) {
     commitCountEl.textContent = commits.length ? commits.length + " commits" : "";
     if (!commits.length) {
@@ -1613,54 +1730,151 @@
       return;
     }
     timelineListEl.innerHTML = commits.map(function (c) {
-      const dt = (c.commit && c.commit.author && c.commit.author.date) ? c.commit.author.date.slice(0, 10) : "";
+      const rawDate = (c.commit && c.commit.author && c.commit.author.date) || "";
+      const dt = rawDate.slice(0, 10);
+      const tm = rawDate.slice(11, 16);
       const msg = ((c.commit && c.commit.message) || "").split("\n")[0];
-      return '<div class="commit-row" data-sha="' + escapeHtml(c.sha) + '">' +
-        '<div class="commit-meta">' + escapeHtml(dt + " · " + c.sha.slice(0, 7)) + '</div>' +
+      const activeCls = c.sha === activeCommitSha ? " active" : "";
+      return '<div class="commit-row' + activeCls + '" data-sha="' + escapeHtml(c.sha) + '" data-day="' + escapeHtml(dt) + '">' +
+        '<div class="commit-meta">' + escapeHtml(dt + (tm ? " " + tm : "") + " · " + c.sha.slice(0, 7)) + '</div>' +
         '<div>' + escapeHtml(msg) + '</div></div>';
     }).join("");
+  }
+
+  async function renderDayCalendarTable(commits, focusDayOrSha) {
+    if (!repoInfo || !commits.length) {
+      dayCalendarBodyEl.innerHTML = '<tr><td colspan="2" class="dim">No commits found for this repository.</td></tr>';
+      return;
+    }
+
+    // Group commits by YYYY-MM-DD (most recent days first)
+    const groups = new Map();
+    commits.forEach(function (c) {
+      const rawDate = (c.commit && c.commit.author && c.commit.author.date) || "unknown";
+      const day = rawDate.slice(0, 10) || "unknown";
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(c);
+    });
+
+    let targetDay = selectedDayFilter;
+    if (focusDayOrSha) {
+      const matchedCommit = commits.find(function (c) { return c.sha === focusDayOrSha; });
+      if (matchedCommit) {
+        const d = ((matchedCommit.commit && matchedCommit.commit.author && matchedCommit.commit.author.date) || "").slice(0, 10);
+        targetDay = d;
+      } else {
+        targetDay = focusDayOrSha;
+      }
+    }
+
+    const daysToRender = targetDay && groups.has(targetDay)
+      ? [[targetDay, groups.get(targetDay)], ...Array.from(groups.entries()).filter(function (e) { return e[0] !== targetDay; })]
+      : Array.from(groups.entries());
+
+    diffTitleEl.textContent = targetDay
+      ? "Day Diffs (" + targetDay + " first · stacked vertically)"
+      : "Daily Timeline Diffs (stacked vertically)";
+
+    // Fetch commit details for top visible days (up to 6 commits so rate limits stay friendly)
+    const detailMap = new Map();
+    const toFetch = daysToRender.slice(0, 3).flatMap(function (entry) { return entry[1]; }).slice(0, 6);
+    await Promise.all(toFetch.map(async function (c) {
+      try {
+        const d = await gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/commits/" + c.sha);
+        detailMap.set(c.sha, d);
+      } catch (e) {}
+    }));
+
+    const rowsHtml = daysToRender.map(function (entry) {
+      const day = entry[0];
+      const dayCommits = entry[1];
+      const timesLabel = dayCommits.map(function (c) {
+        const t = ((c.commit && c.commit.author && c.commit.author.date) || "").slice(11, 16);
+        return (t || "00:00") + " (" + c.sha.slice(0, 7) + ")";
+      }).join("\n");
+
+      const stackedCards = dayCommits.map(function (c) {
+        const msg = escapeHtml(((c.commit && c.commit.message) || "").split("\n")[0]);
+        const tm = escapeHtml(((c.commit && c.commit.author && c.commit.author.date) || "").slice(11, 19));
+        const detail = detailMap.get(c.sha);
+        const cFiles = (detail && detail.files) || [];
+
+        if (!cFiles.length) {
+          return '<div class="day-diff-card">' +
+            '<div class="day-diff-head"><span><strong>' + escapeHtml(c.sha.slice(0, 7)) + '</strong> · ' + msg + '</span><span>' + tm + '</span></div>' +
+            '<div class="diff-lines dim">Click commit in Timeline to load file diffs.</div></div>';
+        }
+
+        const fileBlocks = cFiles.map(function (f) {
+          const isDrv = files.some(function (x) { return x.inDrive && x.path.endsWith(f.filename); });
+          return '<div class="day-diff-card">' +
+            '<div class="day-diff-head">' +
+            '<span><strong>' + escapeHtml(f.filename) + '</strong>' + (isDrv ? ' <span style="color:var(--drive-green)">[Drive]</span>' : '') + '</span>' +
+            '<span>' + escapeHtml(f.status) + ' · <span class="stat-add">+' + (f.additions || 0) + '</span> / <span class="stat-del">-' + (f.deletions || 0) + '</span></span>' +
+            '</div>' +
+            '<pre class="diff-lines">' + colorizePatch(f.patch) + '</pre></div>';
+        }).join("");
+
+        return '<div style="margin-bottom:8px;"><div class="dim" style="font-size:11px;margin-bottom:3px;">Commit ' +
+          escapeHtml(c.sha.slice(0, 7)) + ' (' + tm + ') — ' + msg + '</div>' + fileBlocks + '</div>';
+      }).join("");
+
+      return '<tr><td class="day-time-cell"><div>' + escapeHtml(day) + '</div><div class="dim" style="font-size:10.5px;white-space:pre-line;margin-top:4px;">' +
+        escapeHtml(timesLabel) + '</div></td><td>' + stackedCards + '</td></tr>';
+    }).join("");
+
+    dayCalendarBodyEl.innerHTML = rowsHtml;
+
+    const firstDetail = detailMap.values().next().value;
+    if (firstDetail && firstDetail.files && firstDetail.files[0]) {
+      latestContextText = firstDetail.files[0].patch || "";
+    }
   }
 
   timelineListEl.addEventListener("click", async function (e) {
     const row = e.target.closest(".commit-row");
     if (!row || !repoInfo) return;
     const sha = row.getAttribute("data-sha");
+    const day = row.getAttribute("data-day");
     activeCommitSha = sha;
+    selectedDayFilter = day;
+    activateTab("diffs");
     timelineListEl.querySelectorAll(".commit-row").forEach(function (r) { r.classList.remove("active"); });
     row.classList.add("active");
 
-    diffTitleEl.textContent = "Loading commit " + sha.slice(0, 7) + "…";
+    diffTitleEl.textContent = "Loading diffs for " + day + " (" + sha.slice(0, 7) + ")…";
     try {
       const detail = await gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/commits/" + sha);
       const cFiles = detail.files || [];
-      diffTitleEl.textContent = "Commit " + sha.slice(0, 7) + " (" + cFiles.length + " files)";
-      diffRowsEl.innerHTML = cFiles.map(function (f, i) {
-        const green = isDriveAssetPath(f.filename) || files.some(function (x) { return x.inDrive && x.path.endsWith(f.filename); });
-        return '<tr data-idx="' + i + '" style="cursor:pointer;' + (green ? "color:var(--drive-green)" : "") + '">' +
-          '<td>' + escapeHtml(f.filename) + '</td>' +
-          '<td>' + (green ? "Drive/Asset" : "GitHub") + '</td>' +
-          '<td>' + escapeHtml(f.status) + '</td>' +
-          '<td>+' + (f.additions || 0) + ' / -' + (f.deletions || 0) + '</td></tr>';
-      }).join("") || '<tr><td colspan="4" class="dim">No file changes in commit.</td></tr>';
+      const msg = ((detail.commit && detail.commit.message) || "").split("\n")[0];
+      const tm = ((detail.commit && detail.commit.author && detail.commit.author.date) || "").slice(11, 19);
 
-      diffRowsEl.querySelectorAll("tr").forEach(function (tr) {
-        tr.addEventListener("click", function () {
-          const f = cFiles[Number(tr.getAttribute("data-idx"))];
-          patchBoxEl.classList.remove("dim");
-          patchBoxEl.textContent = f.patch || "(Binary or large asset; no text diff)";
-        });
-      });
+      diffTitleEl.textContent = day + " · " + sha.slice(0, 7) + " (" + cFiles.length + " files)";
+      latestContextText = cFiles.map(function (f) {
+        return "File: " + f.filename + " (" + f.status + ")\n" + (f.patch || "");
+      }).join("\n\n").slice(0, 18000);
 
-      if (cFiles[0]) {
-        patchBoxEl.classList.remove("dim");
-        patchBoxEl.textContent = cFiles[0].patch || "(Binary or large asset; no text diff)";
-      }
+      const cardsHtml = cFiles.map(function (f) {
+        const isDrv = files.some(function (x) { return x.inDrive && x.path.endsWith(f.filename); });
+        return '<div class="day-diff-card">' +
+          '<div class="day-diff-head">' +
+          '<span><strong>' + escapeHtml(f.filename) + '</strong>' + (isDrv ? ' <span style="color:var(--drive-green)">[Drive]</span>' : '') + '</span>' +
+          '<span>' + escapeHtml(f.status) + ' · <span class="stat-add">+' + (f.additions || 0) + '</span> / <span class="stat-del">-' + (f.deletions || 0) + '</span></span>' +
+          '</div>' +
+          '<pre class="diff-lines">' + colorizePatch(f.patch) + '</pre></div>';
+      }).join("") || '<div class="dim">No file diffs in commit.</div>';
+
+      dayCalendarBodyEl.innerHTML =
+        '<tr><td class="day-time-cell"><div>' + escapeHtml(day) + '</div><div class="dim" style="font-size:11px;">' +
+        escapeHtml(tm || "") + '</div><div style="margin-top:4px;font-size:11px;">' + escapeHtml(sha.slice(0, 7)) + '</div></td>' +
+        '<td><div style="margin-bottom:6px;"><strong>' + escapeHtml(msg) + '</strong></div>' + cardsHtml + '</td></tr>';
     } catch (err) {
       diffTitleEl.textContent = "Diff error";
-      patchBoxEl.textContent = err.message;
+      dayCalendarBodyEl.innerHTML = '<tr><td colspan="2" class="error">' + escapeHtml(err.message) + '</td></tr>';
     }
   });
 
+  // ---------- Top-right Compile / Play Remake / Play HostGame / Play Game-to-Remake ----------
   function showDialog(title, html) {
     dialogTitleEl.textContent = title;
     dialogContentEl.innerHTML = html;
@@ -1672,82 +1886,100 @@
       showDialog("Compile GameRemake", "<p>Load a repository first (<code>owner/repo</code>).</p>");
       return;
     }
+    const actionsUrl = "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/actions";
+    window.open(actionsUrl, "_blank", "noopener,noreferrer");
+
     const tok = ghTokenEl.value.trim();
-    if (!tok) {
-      showDialog("Compile GameRemake (GitHub Actions)",
-        "<p>Enter a GitHub token with workflow scope to dispatch <code>build.yml</code> for <code>" +
-        escapeHtml(repoInfo.owner + "/" + repoInfo.repo) +
-        "</code> (targets: <code>win_x64</code>, <code>win_x86</code>, <code>macos_intel</code>, <code>macos_m</code>, <code>wasm</code>).</p>");
-      return;
+    if (tok) {
+      await fetch(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/actions/workflows/build.yml/dispatches", {
+        method: "POST",
+        headers: Object.assign({}, ghHeaders(), { "Content-Type": "application/json" }),
+        body: JSON.stringify({ ref: repoInfo.branch, inputs: { target: "all" } })
+      }).catch(function () {});
     }
-    const res = await fetch(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/actions/workflows/build.yml/dispatches", {
-      method: "POST",
-      headers: Object.assign({}, ghHeaders(), { "Content-Type": "application/json" }),
-      body: JSON.stringify({ ref: repoInfo.branch, inputs: { target: "all" } })
-    });
-    showDialog("Compile GameRemake Dispatched",
-      "<p>Workflow dispatch status: <strong>" + res.status + "</strong>. Monitor progress in GitHub Actions and releases.</p>");
   });
 
   document.getElementById("playRemakeBtn").addEventListener("click", function () {
-    const pagesUrl = repoInfo
-      ? "https://" + repoInfo.owner + ".github.io/" + repoInfo.repo + "/"
-      : "./index.html";
-    showDialog("Play GameRemake (GitHub Pages / WebAssembly)",
-      '<p>Build URL: <a href="' + escapeHtml(pagesUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(pagesUrl) + '</a></p>' +
-      '<iframe src="' + escapeHtml(pagesUrl) + '" style="width:100%;height:400px;border:1px solid var(--border);background:#000"></iframe>');
+    if (!repoInfo) {
+      showDialog("Play GameRemake", "<p>Load a repository first (<code>owner/repo</code>).</p>");
+      return;
+    }
+    const remakeUrl = "https://" + repoInfo.owner + ".github.io/" + repoInfo.repo + "/";
+    window.open(remakeUrl, "_blank", "noopener,noreferrer");
   });
 
-  function openEmulatorModal(title, desc) {
-    showDialog(title,
-      "<p>" + desc + "</p>" +
-      '<p><label>Load local ISO / ROM / archive: <input type="file" id="isoPicker" /></label></p>' +
-      '<p id="isoStatus" class="dim">No local file loaded yet.</p>');
-    const picker = document.getElementById("isoPicker");
-    if (picker) {
-      picker.addEventListener("change", function (e) {
-        const file = e.target.files && e.target.files[0];
-        if (file) {
-          document.getElementById("isoStatus").textContent =
-            "Selected in browser: " + file.name + " (" + (file.size / (1024 * 1024)).toFixed(1) + " MB)";
-        }
-      });
-    }
-  }
-
   document.getElementById("playHostBtn").addEventListener("click", function () {
-    openEmulatorModal("Play HostGame (Emulator / WASM)",
-      "Launch or load the host game build/ISO (PC, PS1, PS2, Wii, or Xbox 360 reference) to test gameplay feel.");
+    if (!repoInfo) {
+      showDialog("Play HostGame", "<p>Load a repository first (<code>owner/repo</code>).</p>");
+      return;
+    }
+    const hostTarget = "https://" + repoInfo.owner + ".github.io/" + repoInfo.repo + "/hostgame.html";
+    window.open(HTML_RUNNER_BASE + encodeURIComponent(hostTarget), "_blank", "noopener,noreferrer");
   });
 
   document.getElementById("playTargetBtn").addEventListener("click", function () {
-    openEmulatorModal("Play Game-to-Remake (Original Target Reference)",
-      "Launch or load the original game being remade so you can compare level design, camera feel, and mechanics against your remake.");
+    if (!repoInfo) {
+      showDialog("Play Game-to-Remake", "<p>Load a repository first (<code>owner/repo</code>).</p>");
+      return;
+    }
+    const targetGame = "https://" + repoInfo.owner + ".github.io/" + repoInfo.repo + "/gametoremake.html";
+    window.open(HTML_RUNNER_BASE + encodeURIComponent(targetGame), "_blank", "noopener,noreferrer");
   });
 
-  function openVideoEditorModal() {
-    const targetFile = selectedPath || "(none selected)";
-    showDialog("SD/HD Video & Cutscene Editor (Starlight Mini + Timeline)",
-      "<p>Selected file: <strong>" + escapeHtml(targetFile) + "</strong></p>" +
-      "<p>Configure clip trim and Starlight Mini 4K upscale / DaVinci-style SD-HD comparison parameters:</p>" +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">' +
-      '<label>Start: <input id="clipStart" value="00:00" style="width:70px;" /></label>' +
-      '<label>End: <input id="clipEnd" value="01:00" style="width:70px;" /></label>' +
-      '<label>Mode: <select id="clipMode"><option>Starlight Mini 4K</option><option>SD/HD Side-by-Side</option><option>Cutscene Export</option></select></label>' +
-      "</div>" +
-      '<pre class="patch-box">' + escapeHtml(JSON.stringify({
-        editor: "GitEditor",
-        repo: repoInfo ? repoInfo.owner + "/" + repoInfo.repo : null,
-        asset: selectedPath,
-        upscaler: "starlight-mini-4k",
-        view: "sd-hd-comparison"
-      }, null, 2)) + "</pre>");
+  // ---------- SD/HD Editor Link & Project JSON Metadata ----------
+  function buildSdhdUrl() {
+    let targetUrl = "";
+    if (selectedPath) {
+      const meta = files.find(function (f) { return f.path === selectedPath; });
+      if (meta && meta.inDrive && meta.driveUrl) {
+        targetUrl = meta.driveUrl;
+      } else if (repoInfo) {
+        targetUrl = rawFileUrl(selectedPath);
+      }
+    } else if (driveSnapEl.value.trim()) {
+      targetUrl = driveSnapEl.value.trim();
+    } else if (repoInfo) {
+      targetUrl = rawFileUrl("project.json");
+    }
+    return targetUrl
+      ? SDHD_BASE + "?url=" + encodeURIComponent(targetUrl)
+      : SDHD_BASE;
   }
 
-  document.getElementById("videoLabBtn").addEventListener("click", openVideoEditorModal);
+  function openVideoEditorModal() {
+    const launchUrl = buildSdhdUrl();
+    window.open(launchUrl, "_blank", "noopener,noreferrer");
+
+    const projectData = {
+      format: "giteditor-project-v1",
+      editor: "GitEditor",
+      repo: repoInfo ? repoInfo.owner + "/" + repoInfo.repo : null,
+      branch: repoInfo ? repoInfo.branch : null,
+      driveSnapshot: driveSnapEl.value.trim() || null,
+      selectedAsset: selectedPath || null,
+      sdhdUrl: launchUrl,
+      dataPoints: files.filter(function (f) {
+        return f.inDrive || isVideoPath(f.path) || isImagePath(f.path);
+      }).slice(0, 25).map(function (f) {
+        return {
+          path: f.path,
+          source: f.inDrive ? "drive" : "github",
+          url: f.inDrive && f.driveUrl ? f.driveUrl : (repoInfo ? rawFileUrl(f.path) : "")
+        };
+      })
+    };
+
+    showDialog("SD/HD Project Metadata (Final Cut / DaVinci Style)",
+      '<p>Opened SD/HD Editor: <a href="' + escapeHtml(launchUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(launchUrl) + '</a></p>' +
+      '<p class="dim">Project data points JSON (tracks source clips, Drive assets, and edit metadata):</p>' +
+      '<pre class="diff-lines" style="border:1px solid var(--border);border-radius:3px;max-height:320px;overflow:auto;">' +
+      escapeHtml(JSON.stringify(projectData, null, 2)) + '</pre>');
+  }
+
   document.getElementById("openVideoFromGem").addEventListener("click", openVideoEditorModal);
   closeDialogBtn.addEventListener("click", function () { runnerDialog.close(); });
 
+  // ---------- Gemini assistant ----------
   sendGeminiBtn.addEventListener("click", async function () {
     const prompt = geminiPromptEl.value.trim();
     if (!prompt) return;
@@ -1759,7 +1991,7 @@
       "Scope: " + (repoInfo && repoInfo.folderPath ? repoInfo.folderPath : "root"),
       "Selected path: " + (selectedPath || "none"),
       "Commit SHA: " + (activeCommitSha || "none"),
-      "Context:\n" + patchBoxEl.textContent.slice(0, 2500)
+      "Context:\n" + latestContextText.slice(0, 3000)
     ].join("\n");
 
     geminiOutputEl.classList.remove("dim");
