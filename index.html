@@ -6,7 +6,7 @@
 <title>GitEditor — Repository File Tree &amp; Remake Workbench</title>
 
 <!-- General & Color Scheme -->
-<meta name="description" content="GitEditor: browse a GitHub repository file tree merged with Google Drive assets, commit diffs, image/video galleries, emulator runners, and Gemini.">
+<meta name="description" content="GitEditor: browse a GitHub repository file tree merged with Google Drive assets, commit diffs, image/video galleries, README viewer, emulator runners, and Gemini.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#161b22" media="(prefers-color-scheme: dark)">
@@ -14,13 +14,13 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="GitEditor — Repository File Tree &amp; Remake Workbench">
-<meta property="og:description" content="GitEditor: browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, and Gemini.">
+<meta property="og:description" content="GitEditor: browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, README viewer, and Gemini.">
 <meta property="og:image" content="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
 
 <!-- Twitter / X -->
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="GitEditor — Repository File Tree &amp; Remake Workbench">
-<meta name="twitter:description" content="Browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, and Gemini.">
+<meta name="twitter:description" content="Browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, README viewer, and Gemini.">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
 
 <!-- Favicons & iOS Home Screen -->
@@ -30,6 +30,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="GitEditor">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown.min.css"/>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 
 <style>
   :root {
@@ -560,6 +564,22 @@
   }
   .empty-box { text-align: center; padding: 36px 16px; color: var(--status); font-size: 13px; }
 
+  #readmeScroll {
+    flex: 1;
+    overflow: auto;
+    padding: 18px 24px 48px;
+  }
+  #readmeViewer {
+    max-width: 960px;
+    margin: 0 auto;
+    background: transparent !important;
+    color: var(--fg) !important;
+  }
+  @media (prefers-color-scheme: dark) {
+    #readmeViewer table td, #readmeViewer table th { border-color: #30363d; }
+    #readmeViewer code, #readmeViewer pre { background: #161b22; }
+  }
+
   #geminiDock {
     height: 215px;
     min-height: 36px;
@@ -664,6 +684,7 @@
         <button class="tab-btn active" data-tab="diffs">Timeline &amp; Diffs</button>
         <button class="tab-btn" data-tab="images" id="tabImagesBtn">Images (0)</button>
         <button class="tab-btn" data-tab="videos" id="tabVideosBtn">Videos (0)</button>
+        <button class="tab-btn" data-tab="readme" id="tabReadmeBtn">README</button>
         <span id="scopeLabel" class="dim" style="margin-left:auto;">Scope: repo root</span>
       </div>
 
@@ -726,6 +747,14 @@
           <div id="videosGrid" class="media-grid"></div>
         </div>
       </div>
+
+      <div id="viewReadme" class="stage-view">
+        <div id="readmeScroll">
+          <article id="readmeViewer" class="markdown-body">
+            <span class="dim">Load a repository to view its README.</span>
+          </article>
+        </div>
+      </div>
     </div>
 
     <div class="resizer-h" id="resizerGemini" title="Drag to resize Gemini dock · Double-click to collapse/restore"></div>
@@ -764,6 +793,7 @@
   const API = "https://api.github.com";
   const PREVIEW = "https://htmlpreview.github.io/?";
   const RAW = "https://raw.githubusercontent.com/";
+  const GITHUB_BLOB = "https://github.com/";
   const SDHD_BASE = "https://igiteam.github.io/sdhd/";
   const HTML_RUNNER_BASE = "https://igiteam.github.io/html?url=";
   const DEFAULT_TREEDRIVE_API = "https://damp-truth-594e.gabzlabs420.workers.dev";
@@ -774,6 +804,7 @@
   const IMAGE_EXTENSIONS = /\.(jpe?g|jfif|pjpeg|pjp|png|apng|gif|webp|svgz?|bmp|avif|ico|cur|tiff?|jxl|heic|heif)$/i;
   const SVG_EXTENSIONS = /\.svgz?$/i;
   const VIDEO_EXTENSIONS = /\.(mp4|webm|ogv|mov|m4v|mkv)$/i;
+  const MARKDOWN_EXTENSIONS = /\.(md|markdown)$/i;
   const SKIP_DIR_RE = /(^|\/)(\.git|node_modules|\.github|vendor|dist|build|out|\.venv|__pycache__)(\/|$)/i;
   const MAX_DEPTH = 12;
 
@@ -802,10 +833,12 @@
 
   const tabImagesBtn = document.getElementById("tabImagesBtn");
   const tabVideosBtn = document.getElementById("tabVideosBtn");
+  const tabReadmeBtn = document.getElementById("tabReadmeBtn");
   const imagesGridEl = document.getElementById("imagesGrid");
   const imagesEmptyEl = document.getElementById("imagesEmpty");
   const videosGridEl = document.getElementById("videosGrid");
   const videosEmptyEl = document.getElementById("videosEmpty");
+  const readmeViewerEl = document.getElementById("readmeViewer");
 
   const timelineListEl = document.getElementById("timelineList");
   const commitCountEl = document.getElementById("commitCount");
@@ -837,6 +870,40 @@
   let latestContextText = "";
   let abortController = null;
   let driveApiKey = DEFAULT_API_KEY;
+  let loadedReadmePath = "";
+
+  if (window.marked) {
+    marked.setOptions({ gfm: true, breaks: false, headerIds: true, mangle: false });
+  }
+
+  function extractDriveId(link) {
+    if (!link) return "";
+    const m1 = String(link).match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m1) return m1[1];
+    const m2 = String(link).match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (m2) return m2[1];
+    return "";
+  }
+
+  function driveDownloadUrl(item) {
+    if (item && item.driveUrl && /export=download/i.test(item.driveUrl)) return item.driveUrl;
+    const id = extractDriveId((item && (item.driveUrl || item.viewUrl)) || "");
+    if (id) {
+      return "https://drive.usercontent.google.com/download?id=" + encodeURIComponent(id) + "&export=download&confirm=t";
+    }
+    return (item && (item.driveUrl || item.viewUrl)) || "";
+  }
+
+  function triggerFileDownload(url, filename) {
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    if (filename) a.download = filename;
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
 
   function showDiffCalendarMode() {
     rawFileViewEl.classList.remove("active");
@@ -980,7 +1047,7 @@
     if (gemParam) gemKeyEl.value = gemParam;
 
     const tabParam = (q.get("tab") || q.get("scope") || h.get("tab") || "").toLowerCase();
-    if (tabParam === "images" || tabParam === "videos" || tabParam === "diffs") {
+    if (tabParam === "images" || tabParam === "videos" || tabParam === "diffs" || tabParam === "readme") {
       activateTab(tabParam);
     }
 
@@ -1013,6 +1080,10 @@
     if (target === "diffs") document.getElementById("viewDiffs").classList.add("active");
     if (target === "images") document.getElementById("viewImages").classList.add("active");
     if (target === "videos") document.getElementById("viewVideos").classList.add("active");
+    if (target === "readme") {
+      document.getElementById("viewReadme").classList.add("active");
+      if (repoInfo && !loadedReadmePath) loadRepoReadme();
+    }
   }
 
   function setStatus(msg, isError) {
@@ -1031,6 +1102,10 @@
   function isVideoPath(path) {
     const name = path.split("/").pop() || "";
     return VIDEO_EXTENSIONS.test(name);
+  }
+  function isMarkdownPath(path) {
+    const name = path.split("/").pop() || "";
+    return MARKDOWN_EXTENSIONS.test(name);
   }
 
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
@@ -1158,6 +1233,105 @@
     }
   }
 
+  // ---------- README Viewer ----------
+  function absolutizeMarkdownHtml(html, repoPath, branch) {
+    const container = document.createElement("div");
+    container.innerHTML = html;
+
+    const repoDir = repoPath.includes("/")
+      ? repoPath.slice(0, repoPath.lastIndexOf("/") + 1)
+      : "";
+    const rawBase = RAW + repoInfo.owner + "/" + repoInfo.repo + "/" + branch + "/" + repoDir;
+    const blobBase = GITHUB_BLOB + repoInfo.owner + "/" + repoInfo.repo + "/blob/" + branch + "/" + repoDir;
+
+    container.querySelectorAll("img[src], source[src], video[poster]").forEach(function (el) {
+      const attr = el.hasAttribute("src") ? "src" : "poster";
+      const v = el.getAttribute(attr);
+      if (!v || /^(https?:|data:|mailto:|#)/i.test(v)) return;
+      try { el.setAttribute(attr, new URL(v, rawBase).href); } catch (e) {}
+    });
+
+    container.querySelectorAll("a[href]").forEach(function (a) {
+      const v = a.getAttribute("href");
+      if (!v || /^(https?:|mailto:|#)/i.test(v)) return;
+      try {
+        a.setAttribute("href", new URL(v, blobBase).href);
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+      } catch (e) {}
+    });
+
+    return container.innerHTML;
+  }
+
+  function renderMarkdownToReadme(markdownText, filePath, branch) {
+    const rawHtml = window.marked
+      ? marked.parse(markdownText)
+      : "<pre>" + escapeHtml(markdownText) + "</pre>";
+    const fixed = absolutizeMarkdownHtml(rawHtml, filePath, branch || repoInfo.branch);
+    const clean = window.DOMPurify ? DOMPurify.sanitize(fixed) : fixed;
+    readmeViewerEl.innerHTML = clean;
+    tabReadmeBtn.textContent = "README (" + (filePath.split("/").pop() || "MD") + ")";
+    loadedReadmePath = filePath;
+    latestContextText = markdownText.slice(0, 6000);
+  }
+
+  async function loadReadmeFile(filePath, branch) {
+    if (!repoInfo) return;
+    const b = branch || repoInfo.branch;
+    const rawUrl = RAW + repoInfo.owner + "/" + repoInfo.repo + "/" + b + "/" +
+      filePath.split("/").map(encodeURIComponent).join("/");
+    readmeViewerEl.innerHTML = '<span class="dim">Loading ' + escapeHtml(filePath) + '…</span>';
+    try {
+      const res = await fetch(rawUrl);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const md = await res.text();
+      renderMarkdownToReadme(md, filePath, b);
+    } catch (err) {
+      readmeViewerEl.innerHTML = '<span class="error">Could not load README (' + escapeHtml(filePath) + '): ' + escapeHtml(err.message) + '</span>';
+    }
+  }
+
+  async function loadRepoReadme() {
+    if (!repoInfo) {
+      readmeViewerEl.innerHTML = '<span class="dim">Load a repository to view its README.</span>';
+      tabReadmeBtn.textContent = "README";
+      return;
+    }
+
+    try {
+      const info = await gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/readme");
+      if (info && info.download_url) {
+        const res = await fetch(info.download_url);
+        if (res.ok) {
+          const md = await res.text();
+          renderMarkdownToReadme(md, info.path || "README.md", repoInfo.branch);
+          return;
+        }
+      }
+    } catch (e) {}
+
+    const candidates = files
+      .filter(function (f) { return f.type === "file" && /^readme/i.test(f.path.split("/").pop() || "") && isMarkdownPath(f.path); })
+      .map(function (f) { return f.path; });
+    const fallbackList = candidates.length ? candidates : ["README.md", "readme.md", "README.markdown"];
+
+    for (const candidate of fallbackList) {
+      const rawUrl = rawFileUrl(candidate);
+      try {
+        const res = await fetch(rawUrl);
+        if (res.ok) {
+          const md = await res.text();
+          renderMarkdownToReadme(md, candidate, repoInfo.branch);
+          return;
+        }
+      } catch (e) {}
+    }
+
+    readmeViewerEl.innerHTML = '<span class="dim">No README markdown file found in ' + escapeHtml(repoInfo.owner + "/" + repoInfo.repo) + '.</span>';
+    tabReadmeBtn.textContent = "README";
+  }
+
   function clearMediaGrids() {
     Array.prototype.forEach.call(imagesGridEl.children, function (c) {
       if (c._cleanup) c._cleanup();
@@ -1193,6 +1367,9 @@
     selectedIsDir = false;
     activeCommitSha = null;
     selectedDayFilter = null;
+    loadedReadmePath = "";
+    tabReadmeBtn.textContent = "README";
+    readmeViewerEl.innerHTML = '<span class="dim">Loading README…</span>';
     showDiffCalendarMode();
     setRawButtons(false);
     refreshBtn.disabled = true;
@@ -1281,6 +1458,7 @@
       renderMediaGalleries();
       renderTimeline(commitsList);
       await renderDayCalendarTable(commitsList, null);
+      loadRepoReadme();
     } catch (err) {
       if (err.name === "AbortError") return;
       document.title = BASE_TITLE;
@@ -1309,7 +1487,7 @@
     if (!repoInfo) return null;
     if (selectedPath && !selectedIsDir) {
       const item = files.find(function (f) { return f.path === selectedPath; });
-      if (item && item.inDrive && (item.driveUrl || item.viewUrl)) return item.driveUrl || item.viewUrl;
+      if (item && item.inDrive && (item.driveUrl || item.viewUrl)) return driveDownloadUrl(item);
       return rawFileUrl(selectedPath);
     }
     return treeApiUrl();
@@ -1394,7 +1572,7 @@
   function isHtml(name) { return /\.html?$/i.test(name); }
 
   function hrefFor(path, isDir, child) {
-    if (child && child.inDrive && (child.viewUrl || child.driveUrl)) return child.viewUrl || child.driveUrl;
+    if (child && child.inDrive) return driveDownloadUrl(child);
     if (isDir) {
       return "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/tree/" + repoInfo.branch + "/" + path;
     }
@@ -1449,7 +1627,8 @@
         if (linksOn) {
           const href = hrefFor(fullPath, child.type === "dir", child);
           const cls = (child.type === "file" && isHtml(name) && !isActuallyDrive) ? "html-link" : "";
-          inner = '<a class="' + cls + '" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>";
+          const dlAttr = isActuallyDrive ? ' download="' + escapeHtml(name) + '"' : ' target="_blank" rel="noopener noreferrer"';
+          inner = '<a class="' + cls + '" href="' + escapeHtml(href) + '"' + dlAttr + '>' + label + "</a>";
         } else {
           inner = label;
         }
@@ -1523,6 +1702,7 @@
         name: node.path.split("/").pop(),
         path: node.path,
         rawUrl: mediaUrlFor(node),
+        downloadUrl: node.inDrive ? driveDownloadUrl(node) : rawFileUrl(node.path),
         inDrive: Boolean(node.inDrive)
       };
 
@@ -1604,7 +1784,8 @@
 
         wrap.appendChild(imgEl);
         wrap.addEventListener("click", function () {
-          window.open(img.rawUrl, "_blank", "noopener,noreferrer");
+          if (img.inDrive) triggerFileDownload(img.downloadUrl, img.name);
+          else window.open(img.rawUrl, "_blank", "noopener,noreferrer");
         });
 
         card._cleanup = function () {
@@ -1714,7 +1895,8 @@
           try { videoEl.currentTime = 0; } catch (e) {}
         });
         wrap.addEventListener("click", function () {
-          window.open(vid.rawUrl, "_blank", "noopener,noreferrer");
+          if (vid.inDrive) triggerFileDownload(vid.downloadUrl, vid.name);
+          else window.open(vid.rawUrl, "_blank", "noopener,noreferrer");
         });
 
         const caption = document.createElement("div");
@@ -1765,6 +1947,11 @@
       focusMediaCard("videos", path);
       return;
     }
+    if (!isDir && isMarkdownPath(path)) {
+      activateTab("readme");
+      loadReadmeFile(path, repoInfo.branch);
+      return;
+    }
     activateTab("diffs");
 
     if (isDir) {
@@ -1776,14 +1963,14 @@
 
     const meta = files.find(function (f) { return f.path === path; });
     if (meta && meta.inDrive) {
-      const driveHref = meta.viewUrl || meta.driveUrl || "#";
+      const dlHref = driveDownloadUrl(meta);
       const infoTxt =
         "Google Drive Asset: " + path + "\n" +
         "Size: " + (meta.size || "unknown") + " bytes\n" +
-        "View URL: " + (meta.viewUrl || "(not in snapshot)") + "\n" +
-        "Direct URL: " + (meta.driveUrl || "(not in snapshot)");
+        "Download URL: " + (dlHref || "(not in snapshot)") + "\n" +
+        "View URL: " + (meta.viewUrl || "(not in snapshot)");
       latestContextText = infoTxt;
-      showFullRawMode(path + " [Drive]", driveHref, infoTxt);
+      showFullRawMode(path + " [Drive]", dlHref || "#", infoTxt);
       return;
     }
 
@@ -1805,11 +1992,17 @@
     if (!row) return;
     const path = row.getAttribute("data-path");
     const isDir = row.getAttribute("data-isdir") === "1";
+    const meta = files.find(function (f) { return f.path === path; });
 
     if (linksOn && e.target.tagName === "A") {
       selectedPath = path;
       selectedIsDir = isDir;
       highlightSelected();
+      if (meta && meta.inDrive && !isDir) {
+        e.preventDefault();
+        triggerFileDownload(driveDownloadUrl(meta), path.split("/").pop());
+        setStatus("Downloading Drive file: " + path);
+      }
       inspectSelectedFile(path, isDir);
       return;
     }
