@@ -14,7 +14,7 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="GitEditor — Repository File Tree &amp; Remake Workbench">
-<meta property="og:description" content="Browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, and Gemini.">
+<meta property="og:description" content="GitEditor: browse a GitHub repository file tree merged with Google Drive assets, commit diffs, media galleries, and Gemini.">
 <meta property="og:image" content="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
 
 <!-- Twitter / X -->
@@ -110,7 +110,7 @@
     background: var(--input-bg);
     color: var(--fg);
   }
-  #bar input#url { flex: 1 1 240px; min-width: 180px; }
+  #bar input#url { flex: 1 1 260px; min-width: 190px; }
   #bar input.small-cfg { width: 135px; min-width: 110px; }
   #bar button {
     font: inherit;
@@ -630,7 +630,6 @@
 <div id="bar">
   <span class="brand-tag">GitEditor</span>
   <input id="url" type="text" placeholder="GitHub repo/folder URL (…/tree/main/path or owner/repo)" />
-  <input id="driveSnap" class="small-cfg" type="text" placeholder="TreeDrive API / JSON URL" title="TreeDrive API base URL or snapshot JSON URL to merge Drive files" />
   <input id="ghToken" class="small-cfg" type="password" placeholder="GH token (optional)" title="GitHub token for higher rate limit / Actions dispatch" />
   <input id="gemKey" class="small-cfg" type="password" placeholder="Gemini API key" title="Gemini API key for bottom assistant" />
   <button id="load">Load</button>
@@ -646,7 +645,7 @@
 </div>
 
 <div id="status">
-  <span id="statusText">GitEditor ready — pass ?url=..., ?drive=..., and #gh=...&amp;gem=... or enter fields above.</span>
+  <span id="statusText">GitEditor ready — pass ?url=... and #gh=...&amp;gem=... or enter fields above.</span>
 </div>
 
 <div id="workbench">
@@ -782,7 +781,6 @@
   const MAX_DEPTH = 12;
 
   const urlEl = document.getElementById("url");
-  const driveSnapEl = document.getElementById("driveSnap");
   const ghTokenEl = document.getElementById("ghToken");
   const gemKeyEl = document.getElementById("gemKey");
   const loadBtn = document.getElementById("load");
@@ -965,15 +963,10 @@
   window.addEventListener("resize", applySplits);
 
   // ---------- Storage & URL Recognition ----------
-  ["url", "driveSnap"].forEach(function (id) {
-    const saved = localStorage.getItem("giteditor_" + id);
-    const el = document.getElementById(id);
-    if (saved && el) el.value = saved;
-    if (el) {
-      el.addEventListener("change", function () {
-        localStorage.setItem("giteditor_" + id, el.value.trim());
-      });
-    }
+  const savedUrl = localStorage.getItem("giteditor_url");
+  if (savedUrl) urlEl.value = savedUrl;
+  urlEl.addEventListener("change", function () {
+    localStorage.setItem("giteditor_url", urlEl.value.trim());
   });
 
   function applyUrlConfig() {
@@ -983,12 +976,6 @@
 
     const keyParam = q.get("key") || q.get("api_key") || h.get("key") || h.get("api_key") || localStorage.getItem("treedrive_key");
     if (keyParam) driveApiKey = keyParam.trim();
-
-    const driveParam = q.get("drive") || q.get("drivesnap") || q.get("snapshot") || h.get("drive");
-    if (driveParam) {
-      driveSnapEl.value = driveParam;
-      localStorage.setItem("giteditor_driveSnap", driveParam.trim());
-    }
 
     const ghParam = h.get("gh") || h.get("ghtoken") || h.get("token") || q.get("gh") || q.get("token");
     if (ghParam) ghTokenEl.value = ghParam;
@@ -1102,8 +1089,6 @@
     try {
       const u = new URL(location.href);
       u.searchParams.set("url", val);
-      const drv = driveSnapEl.value.trim();
-      if (drv) u.searchParams.set("drive", drv);
       if (push) history.pushState({ url: val }, "", u.toString());
       else history.replaceState({ url: val }, "", u.toString());
     } catch (e) {}
@@ -1124,30 +1109,6 @@
     return res.json();
   }
 
-  function resolveDriveFetchUrl(rawSnap, targetName) {
-    const trimmed = (rawSnap || "").trim();
-    if (!trimmed) return "";
-    try {
-      const u = new URL(trimmed);
-      if (u.pathname.includes("/api/tree")) {
-        if (!u.searchParams.get("target") && targetName) {
-          u.searchParams.set("target", targetName);
-        }
-        return u.toString();
-      }
-      if (u.pathname.endsWith(".json")) {
-        return trimmed;
-      }
-      u.pathname = u.pathname.replace(/\/+$/, "") + "/api/tree";
-      if (!u.searchParams.get("target") && targetName) {
-        u.searchParams.set("target", targetName);
-      }
-      return u.toString();
-    } catch (e) {
-      return trimmed;
-    }
-  }
-
   function normalizeDrivePath(rawPath, repoName, folderPath) {
     let p = String(rawPath || "").replace(/^\/+/, "").replace(/\/+$/, "");
     if (!p) return "";
@@ -1163,10 +1124,10 @@
   }
 
   async function loadDriveSnapshot(repoName, folderPath, signal) {
-    const rawSnap = driveSnapEl.value.trim();
-    const targetHint = (folderPath || "").split("/").filter(Boolean).pop() || repoName || "igiteam";
-    const fetchUrl = resolveDriveFetchUrl(rawSnap || DEFAULT_TREEDRIVE_API, targetHint);
-    if (!fetchUrl) return [];
+    const matchedName = (folderPath || "").split("/").filter(Boolean).pop() || repoName;
+    if (!matchedName) return [];
+    const targetName = "igiteam/" + matchedName;
+    const fetchUrl = DEFAULT_TREEDRIVE_API + "/api/tree?target=" + encodeURIComponent(targetName) + "&refresh=false";
 
     try {
       const headers = {};
@@ -1175,8 +1136,6 @@
       if (!res.ok) return [];
       const data = await res.json();
       const rawEntries = Array.isArray(data) ? data : (data.items || data.files || []);
-      const slug = (repoName || "").toLowerCase();
-      const folderLower = (folderPath || "").toLowerCase();
 
       return rawEntries
         .map(function (item) {
@@ -1194,13 +1153,7 @@
           };
         })
         .filter(function (entry) {
-          if (!entry.path) return false;
-          if (!rawSnap && slug) {
-            const hay = (entry.origPath + " " + entry.path).toLowerCase();
-            if (folderLower && hay.includes(folderLower.split("/").pop())) return true;
-            return hay.includes(slug);
-          }
-          return true;
+          return Boolean(entry.path);
         });
     } catch (e) {
       return [];
@@ -2124,8 +2077,6 @@
       } else if (repoInfo) {
         targetUrl = rawFileUrl(selectedPath);
       }
-    } else if (driveSnapEl.value.trim()) {
-      targetUrl = driveSnapEl.value.trim();
     } else if (repoInfo) {
       targetUrl = rawFileUrl("project.json");
     }
@@ -2143,7 +2094,7 @@
       editor: "GitEditor",
       repo: repoInfo ? repoInfo.owner + "/" + repoInfo.repo : null,
       branch: repoInfo ? repoInfo.branch : null,
-      driveSnapshot: driveSnapEl.value.trim() || null,
+      driveTarget: repoInfo ? "igiteam/" + ((repoInfo.folderPath || "").split("/").filter(Boolean).pop() || repoInfo.repo) : null,
       selectedAsset: selectedPath || null,
       sdhdUrl: launchUrl,
       dataPoints: files.filter(function (f) {
