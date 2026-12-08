@@ -634,7 +634,6 @@
   <input id="gemKey" class="small-cfg" type="password" placeholder="Gemini API key" title="Gemini API key for bottom assistant" />
   <button id="load">Load</button>
   <button id="refresh" disabled>Refresh</button>
-  <button id="syncDriveBtn" class="drive-accent" disabled title="Queue a GitDrive sync job to Google Drive for the loaded repo/folder">Sync Drive</button>
   <button id="toggle">Links: off</button>
   <button id="copyRaw" disabled title="Copy the raw URL (or the GitHub tree API JSON URL if nothing is selected)">Copy Raw</button>
   <button id="openRaw" disabled title="Open the raw URL (or the GitHub tree API JSON URL) in a new tab">Open Raw</button>
@@ -768,9 +767,7 @@
   const SDHD_BASE = "https://igiteam.github.io/sdhd/";
   const HTML_RUNNER_BASE = "https://igiteam.github.io/html?url=";
   const DEFAULT_TREEDRIVE_API = "https://damp-truth-594e.gabzlabs420.workers.dev";
-  const DEFAULT_GITDRIVE_API = "https://gitdrive-api.ofpigi.com";
   const DEFAULT_API_KEY = "igiteam";
-  const DEFAULT_DRIVE_SUBPATH = "igiteam/github-backups";
   const BASE_TITLE = "GitEditor";
   const SPLIT_STORAGE_KEY = "giteditor_splits_v1";
 
@@ -785,7 +782,6 @@
   const gemKeyEl = document.getElementById("gemKey");
   const loadBtn = document.getElementById("load");
   const refreshBtn = document.getElementById("refresh");
-  const syncDriveBtn = document.getElementById("syncDriveBtn");
   const toggleBtn = document.getElementById("toggle");
   const copyRawBtn = document.getElementById("copyRaw");
   const openRawBtn = document.getElementById("openRaw");
@@ -1142,13 +1138,15 @@
           const origPath = String(item.path || item.name || "").replace(/^\/+/, "");
           const relPath = normalizeDrivePath(origPath, repoName, folderPath);
           const itemType = (item.type === "dir" || item.type === "folder") ? "dir" : "file";
-          const link = item.direct_link || item.download_url || item.url || item.view_link || item.link || "";
+          const viewLink = item.view_link || item.link || "";
+          const directLink = item.direct_link || item.download_url || item.url || viewLink || "";
           return {
             path: relPath,
             origPath: origPath,
             type: itemType,
             inDrive: true,
-            driveUrl: link,
+            viewUrl: viewLink || directLink,
+            driveUrl: directLink || viewLink,
             size: item.size || item.bytes || 0
           };
         })
@@ -1179,7 +1177,6 @@
       document.title = BASE_TITLE;
       setStatus("Enter a GitHub URL or owner/repo", true);
       refreshBtn.disabled = true;
-      syncDriveBtn.disabled = true;
       return;
     }
 
@@ -1199,7 +1196,6 @@
     showDiffCalendarMode();
     setRawButtons(false);
     refreshBtn.disabled = true;
-    syncDriveBtn.disabled = true;
     loadBtn.disabled = true;
 
     try {
@@ -1253,6 +1249,7 @@
             path: n.path,
             type: n.type === "tree" ? "dir" : "file",
             inDrive: false,
+            viewUrl: "",
             driveUrl: "",
             size: n.size || 0
           });
@@ -1264,6 +1261,7 @@
         if (mergedMap.has(d.path)) {
           const existing = mergedMap.get(d.path);
           existing.inDrive = true;
+          if (d.viewUrl) existing.viewUrl = d.viewUrl;
           if (d.driveUrl) existing.driveUrl = d.driveUrl;
           existing.size = d.size || existing.size;
         } else {
@@ -1277,7 +1275,6 @@
       setStatus((tree.truncated ? "(truncated) " : "") + files.length + " items (" + driveTotal + " Drive)");
       setRawButtons(true);
       refreshBtn.disabled = false;
-      syncDriveBtn.disabled = false;
 
       commitsList = Array.isArray(commitsData) ? commitsData : [];
       render();
@@ -1293,43 +1290,13 @@
     }
   }
 
-  syncDriveBtn.addEventListener("click", async function () {
-    if (!repoInfo) return;
-    const targetGhUrl = canonicalGithubUrl();
-    syncDriveBtn.disabled = true;
-    setStatus("Queueing GitDrive sync job for " + targetGhUrl + "…");
-    try {
-      const headers = { "Content-Type": "application/json" };
-      if (driveApiKey) headers["x-api-key"] = driveApiKey;
-      const res = await fetch(DEFAULT_GITDRIVE_API + "/api/jobs", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          urls: [targetGhUrl],
-          drive_subpath: DEFAULT_DRIVE_SUBPATH,
-          gh_token: ghTokenEl.value.trim(),
-          overwrite_existing: true,
-          set_public_share: true
-        })
-      });
-      const data = await res.json().catch(function () { return {}; });
-      if (!res.ok) throw new Error(data.detail || ("HTTP " + res.status));
-      setStatus("GitDrive job #" + (data.job_id || "queued") + " started for " + repoInfo.repo + ".");
-      flash(syncDriveBtn, "Queued!");
-    } catch (err) {
-      setStatus("GitDrive sync error: " + (err.message || err), true);
-    } finally {
-      syncDriveBtn.disabled = false;
-    }
-  });
-
   function rawFileUrl(path) {
     return RAW + repoInfo.owner + "/" + repoInfo.repo + "/" + repoInfo.branch + "/" +
       path.split("/").map(encodeURIComponent).join("/");
   }
 
   function mediaUrlFor(item) {
-    if (item.inDrive && item.driveUrl) return item.driveUrl;
+    if (item.inDrive) return item.viewUrl || item.driveUrl || rawFileUrl(item.path);
     return rawFileUrl(item.path);
   }
 
@@ -1342,7 +1309,7 @@
     if (!repoInfo) return null;
     if (selectedPath && !selectedIsDir) {
       const item = files.find(function (f) { return f.path === selectedPath; });
-      if (item && item.inDrive && item.driveUrl) return item.driveUrl;
+      if (item && item.inDrive && (item.driveUrl || item.viewUrl)) return item.driveUrl || item.viewUrl;
       return rawFileUrl(selectedPath);
     }
     return treeApiUrl();
@@ -1408,12 +1375,14 @@
             name: part,
             type: isLeaf ? it.type : "dir",
             inDrive: Boolean(it.inDrive),
+            viewUrl: it.viewUrl || "",
             driveUrl: it.driveUrl || "",
             size: it.size || 0,
             children: {}
           };
         } else if (it.inDrive) {
           node.children[part].inDrive = true;
+          if (it.viewUrl) node.children[part].viewUrl = it.viewUrl;
           if (it.driveUrl) node.children[part].driveUrl = it.driveUrl;
         }
         node = node.children[part];
@@ -1425,7 +1394,7 @@
   function isHtml(name) { return /\.html?$/i.test(name); }
 
   function hrefFor(path, isDir, child) {
-    if (child && child.inDrive && child.driveUrl) return child.driveUrl;
+    if (child && child.inDrive && (child.viewUrl || child.driveUrl)) return child.viewUrl || child.driveUrl;
     if (isDir) {
       return "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/tree/" + repoInfo.branch + "/" + path;
     }
@@ -1604,7 +1573,7 @@
           const icon = document.createElement("span");
           icon.className = "broken-icon";
           icon.textContent = "🖼️";
-          icon.title = "Failed to load — click to open raw: " + img.rawUrl;
+          icon.title = "Failed to load — click to open link: " + img.rawUrl;
           wrap.appendChild(icon);
         }
 
@@ -1730,7 +1699,7 @@
           icon.style.fontSize = "30px";
           icon.style.color = "var(--placeholder-fg)";
           icon.textContent = "🎬";
-          icon.title = "Failed to load video — click to open raw: " + vid.rawUrl;
+          icon.title = "Failed to load video — click to open link: " + vid.rawUrl;
           wrap.appendChild(icon);
         });
 
@@ -1807,11 +1776,12 @@
 
     const meta = files.find(function (f) { return f.path === path; });
     if (meta && meta.inDrive) {
-      const driveHref = meta.driveUrl || "#";
+      const driveHref = meta.viewUrl || meta.driveUrl || "#";
       const infoTxt =
         "Google Drive Asset: " + path + "\n" +
         "Size: " + (meta.size || "unknown") + " bytes\n" +
-        "URL: " + (meta.driveUrl || "(not in snapshot)");
+        "View URL: " + (meta.viewUrl || "(not in snapshot)") + "\n" +
+        "Direct URL: " + (meta.driveUrl || "(not in snapshot)");
       latestContextText = infoTxt;
       showFullRawMode(path + " [Drive]", driveHref, infoTxt);
       return;
@@ -2072,8 +2042,8 @@
     let targetUrl = "";
     if (selectedPath) {
       const meta = files.find(function (f) { return f.path === selectedPath; });
-      if (meta && meta.inDrive && meta.driveUrl) {
-        targetUrl = meta.driveUrl;
+      if (meta && meta.inDrive && (meta.viewUrl || meta.driveUrl)) {
+        targetUrl = meta.viewUrl || meta.driveUrl;
       } else if (repoInfo) {
         targetUrl = rawFileUrl(selectedPath);
       }
@@ -2103,7 +2073,7 @@
         return {
           path: f.path,
           source: f.inDrive ? "drive" : "github",
-          url: f.inDrive && f.driveUrl ? f.driveUrl : (repoInfo ? rawFileUrl(f.path) : "")
+          url: f.inDrive ? (f.viewUrl || f.driveUrl || "") : (repoInfo ? rawFileUrl(f.path) : "")
         };
       })
     };
