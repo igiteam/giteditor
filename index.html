@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TreeGit — GitHub Repository File Tree</title>
+
+<!-- General & Color Scheme -->
+<meta name="description" content="Browse a GitHub repository file tree merged with Google Drive assets, commit diffs, emulator runners, and Gemini.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161b22" media="(prefers-color-scheme: dark)">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="TreeGit — GitHub Repository File Tree">
+<meta property="og:description" content="Browse a GitHub repository file tree as a list in the browser.">
+<meta property="og:image" content="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
+
+<!-- Twitter / X -->
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="TreeGit — GitHub Repository File Tree">
+<meta name="twitter:description" content="Browse a GitHub repository file tree as a list in the browser.">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
+
+<!-- Favicons & iOS Home Screen -->
+<link rel="icon" href="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/igiteam/treegit/refs/heads/main/treegit.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="TreeGit">
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --drive-green: #1a7f37;
+    --drive-bg: rgba(26, 127, 55, 0.10);
+  }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    background: #fff;
+    color: #111;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- top bar: horizontally scrollable on overflow ---- */
+  #bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #f5f5f5;
+    border-bottom: 1px solid #ddd;
+    padding: 6px 8px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  #bar > * { flex: 0 0 auto; }
+  #bar input {
+    font: inherit;
+    padding: 3px 6px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+  }
+  #bar input#url { flex: 1 1 260px; min-width: 200px; }
+  #bar input.small-cfg { width: 145px; min-width: 120px; }
+  #bar button {
+    font: inherit;
+    padding: 3px 9px;
+    border: 1px solid #bbb;
+    background: #fff;
+    color: #111;
+    cursor: pointer;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  #bar button:hover { background: #eee; }
+  #bar button:disabled { opacity: 0.4; cursor: default; background: #fff; }
+  #bar button:disabled:hover { background: #fff; }
+  #bar button.flash { background: #238636; border-color: #2ea043; color: #fff; }
+  #bar button.action-accent { border-color: #0969da; color: #0969da; font-weight: 600; }
+  #bar button.drive-accent { border-color: var(--drive-green); color: var(--drive-green); font-weight: 600; }
+
+  #status { padding: 4px 8px; color: #666; font-size: 12px; border-bottom: 1px solid #eee; }
+
+  /* ---- main workbench grid ---- */
+  #workbench {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(280px, 38%) 1fr;
+    grid-template-rows: 1fr 220px;
+    min-height: 0;
+  }
+  #leftTreePane {
+    grid-row: 1 / 3;
+    border-right: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #treeFilterRow {
+    padding: 4px 8px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 11.5px;
+  }
+  #treeFilter {
+    flex: 1;
+    font: inherit;
+    padding: 2px 6px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+  }
+  #tree { flex: 1; overflow: auto; padding: 6px 8px 32px; white-space: pre; }
+  #tree .folder { color: #0550ae; }
+  #tree .file { color: #111; }
+  #tree .drive-item { color: var(--drive-green); background: var(--drive-bg); border-radius: 2px; }
+  #tree .drive-tag { font-size: 10px; opacity: 0.85; }
+  #tree a { color: inherit; text-decoration: none; }
+  #tree a:hover { text-decoration: underline; }
+  #tree .html-link { color: #8250df; }
+  #tree .row { display: inline-block; padding: 0 2px; cursor: pointer; }
+  #tree .row.selected { text-decoration: underline; text-underline-offset: 2px; }
+
+  #timelineDiffPane {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    border-bottom: 1px solid #ddd;
+    min-height: 0;
+  }
+  #timelineCol {
+    border-right: 1px solid #ddd;
+    overflow: auto;
+    padding: 6px;
+    font-size: 12px;
+  }
+  .pane-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .commit-row {
+    padding: 4px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+    margin-bottom: 3px;
+  }
+  .commit-row:hover, .commit-row.active { background: rgba(128, 128, 128, 0.14); }
+  .commit-meta { font-size: 11px; color: #0550ae; }
+
+  #diffCol {
+    overflow: auto;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  table.diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+  }
+  table.diff-table th, table.diff-table td {
+    border: 1px solid #ddd;
+    padding: 3px 6px;
+    text-align: left;
+  }
+  pre.patch-box {
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    background: #fafafa;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 180px;
+    overflow: auto;
+    font-size: 11.5px;
+  }
+
+  #geminiDock {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #fafafa;
+  }
+  #geminiDockHead {
+    padding: 4px 8px;
+    border-bottom: 1px solid #ddd;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #555;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #geminiBody {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 270px;
+    gap: 8px;
+    padding: 6px 8px;
+    min-height: 0;
+  }
+  #geminiOutput {
+    overflow: auto;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    background: #fff;
+    padding: 6px 8px;
+    white-space: pre-wrap;
+    font-size: 12px;
+  }
+  #geminiControls { display: flex; flex-direction: column; gap: 5px; }
+  #geminiPrompt {
+    flex: 1;
+    font: inherit;
+    font-size: 12px;
+    padding: 5px 6px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    background: #fff;
+    color: #111;
+    resize: none;
+  }
+
+  dialog {
+    font: inherit;
+    background: #fff;
+    color: #111;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    max-width: 780px;
+    width: 94vw;
+    padding: 12px;
+  }
+  .dim { color: #888; }
+
+  @media (max-width: 820px) {
+    #workbench {
+      grid-template-columns: 1fr;
+      grid-template-rows: 260px 260px 220px;
+      height: auto;
+    }
+    #leftTreePane { grid-row: auto; border-right: none; border-bottom: 1px solid #ddd; }
+    #timelineDiffPane { grid-template-columns: 1fr; }
+    #timelineCol { border-right: none; border-bottom: 1px solid #ddd; max-height: 120px; }
+    #geminiBody { grid-template-columns: 1fr; }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --drive-green: #3fb950;
+      --drive-bg: rgba(63, 185, 80, 0.12);
+    }
+    body { background: #0d1117; color: #e6edf3; }
+    #bar { background: #161b22; border-color: #30363d; }
+    #bar input { background: #0d1117; color: #e6edf3; border-color: #30363d; }
+    #bar button { background: #21262d; color: #e6edf3; border-color: #30363d; }
+    #bar button:hover { background: #30363d; }
+    #bar button:disabled { background: #21262d; }
+    #bar button:disabled:hover { background: #21262d; }
+    #bar button.action-accent { border-color: #58a6ff; color: #58a6ff; }
+    #bar button.drive-accent { border-color: #3fb950; color: #3fb950; }
+    #status { color: #8b949e; border-color: #21262d; }
+    #leftTreePane, #timelineDiffPane, #timelineCol, #geminiDock, #geminiDockHead { border-color: #30363d; }
+    #treeFilterRow { border-color: #21262d; }
+    #treeFilter, #geminiOutput, #geminiPrompt, pre.patch-box, dialog {
+      background: #0d1117;
+      color: #e6edf3;
+      border-color: #30363d;
+    }
+    .pane-label, #geminiDockHead { color: #8b949e; }
+    .commit-meta { color: #58a6ff; }
+    table.diff-table th, table.diff-table td { border-color: #30363d; }
+    #geminiDock { background: #161b22; }
+    #tree .folder { color: #58a6ff; }
+    #tree .file { color: #e6edf3; }
+    #tree .html-link { color: #d2a8ff; }
+    .dim { color: #6e7681; }
+  }
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <input id="url" type="text" placeholder="https://github.com/owner/repo  (or owner/repo)" />
+  <input id="driveSnap" class="small-cfg" type="text" placeholder="TreeDrive JSON URL" title="Optional TreeDrive snapshot JSON URL to merge Drive files" />
+  <input id="ghToken" class="small-cfg" type="password" placeholder="GH token (optional)" title="GitHub token for higher rate limit / Actions dispatch" />
+  <input id="gemKey" class="small-cfg" type="password" placeholder="Gemini API key" title="Gemini API key for bottom assistant" />
+  <button id="load">Load</button>
+  <button id="toggle">Links: off</button>
+  <button id="copyRaw" disabled title="Copy the raw URL (or the GitHub tree API JSON URL if nothing is selected)">Copy Raw</button>
+  <button id="openRaw" disabled title="Open the raw URL (or the GitHub tree API JSON URL) in a new tab">Open Raw</button>
+  <button id="compileBtn" class="action-accent" title="Trigger GitHub Actions remake compile workflow">Compile</button>
+  <button id="playRemakeBtn" class="action-accent" title="Open GameRemake WebAssembly / GitHub Pages build">Play Remake</button>
+  <button id="playHostBtn" class="drive-accent" title="Open HostGame emulator / ISO runner">Play HostGame</button>
+  <button id="playTargetBtn" class="drive-accent" title="Open Game-to-Remake target game emulator / ISO runner">Play Game-to-Remake</button>
+  <button id="videoLabBtn" class="drive-accent" title="Open SD/HD & Starlight Mini video editor modal">Video Lab</button>
+</div>
+
+<div id="status"></div>
+
+<div id="workbench">
+  <div id="leftTreePane">
+    <div id="treeFilterRow">
+      <input id="treeFilter" type="text" placeholder="Filter repo + Drive tree..." />
+      <span id="driveCount" class="dim">Drive: 0</span>
+    </div>
+    <div id="tree"></div>
+  </div>
+
+  <div id="timelineDiffPane">
+    <div id="timelineCol">
+      <div class="pane-label"><span>Timeline</span><span id="commitCount" class="dim"></span></div>
+      <div id="timelineList"><span class="dim">Load a repo to see commits.</span></div>
+    </div>
+    <div id="diffCol">
+      <div class="pane-label"><span id="diffTitle">File Diffs &amp; Inspector</span><span id="selectedFileInfo" class="dim"></span></div>
+      <table class="diff-table">
+        <thead>
+          <tr><th>File</th><th>Source</th><th>Status</th><th>+ / -</th></tr>
+        </thead>
+        <tbody id="diffRows">
+          <tr><td colspan="4" class="dim">Select a commit on the left to list changed files.</td></tr>
+        </tbody>
+      </table>
+      <pre id="patchBox" class="patch-box dim">Select a file in the tree or diff table to view content or patch.</pre>
+    </div>
+  </div>
+
+  <div id="geminiDock">
+    <div id="geminiDockHead">
+      <span>Gemini (TreeGit + TreeDrive + Diff Context)</span>
+      <button id="openVideoFromGem" style="font:inherit;font-size:11px;padding:1px 7px;cursor:pointer;">Open SD/HD Editor</button>
+    </div>
+    <div id="geminiBody">
+      <div id="geminiOutput" class="dim">Ask Gemini about the selected file, diff patch, or merged Google Drive assets.</div>
+      <div id="geminiControls">
+        <textarea id="geminiPrompt" placeholder="e.g. Draft a diff to fix path parsing or compare host game vs remake..."></textarea>
+        <button id="sendGeminiBtn" style="font:inherit;padding:4px 8px;cursor:pointer;">Ask Gemini</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="runnerDialog">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <strong id="dialogTitle">Workbench</strong>
+    <button id="closeDialog" style="font:inherit;padding:2px 8px;cursor:pointer;">Close</button>
+  </div>
+  <div id="dialogContent"></div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  const API = "https://api.github.com";
+  const PREVIEW = "https://htmlpreview.github.io/?";
+  const RAW = "https://raw.githubusercontent.com/";
+  const BASE_TITLE = "Repo Tree";
+
+  const urlEl = document.getElementById("url");
+  const driveSnapEl = document.getElementById("driveSnap");
+  const ghTokenEl = document.getElementById("ghToken");
+  const gemKeyEl = document.getElementById("gemKey");
+  const loadBtn = document.getElementById("load");
+  const toggleBtn = document.getElementById("toggle");
+  const copyRawBtn = document.getElementById("copyRaw");
+  const openRawBtn = document.getElementById("openRaw");
+  const statusEl = document.getElementById("status");
+  const treeEl = document.getElementById("tree");
+  const treeFilterEl = document.getElementById("treeFilter");
+  const driveCountEl = document.getElementById("driveCount");
+  const timelineListEl = document.getElementById("timelineList");
+  const commitCountEl = document.getElementById("commitCount");
+  const diffTitleEl = document.getElementById("diffTitle");
+  const selectedFileInfoEl = document.getElementById("selectedFileInfo");
+  const diffRowsEl = document.getElementById("diffRows");
+  const patchBoxEl = document.getElementById("patchBox");
+  const geminiOutputEl = document.getElementById("geminiOutput");
+  const geminiPromptEl = document.getElementById("geminiPrompt");
+  const sendGeminiBtn = document.getElementById("sendGeminiBtn");
+  const runnerDialog = document.getElementById("runnerDialog");
+  const dialogTitleEl = document.getElementById("dialogTitle");
+  const dialogContentEl = document.getElementById("dialogContent");
+  const closeDialogBtn = document.getElementById("closeDialog");
+
+  let repoInfo = null;       // { owner, repo, branch }
+  let files = [];          // array of { path, type, inDrive, driveUrl, size }
+  let linksOn = false;
+  let selectedPath = null;
+  let selectedIsDir = false;
+  let activeCommitSha = null;
+
+  // Restore saved non-secret inputs
+  ["url", "driveSnap"].forEach(function (id) {
+    const saved = localStorage.getItem("treegit_" + id);
+    const el = document.getElementById(id);
+    if (saved && el) el.value = saved;
+    if (el) {
+      el.addEventListener("change", function () {
+        localStorage.setItem("treegit_" + id, el.value.trim());
+      });
+    }
+  });
+
+  function setStatus(msg) { statusEl.textContent = msg || ""; }
+
+  function isDriveAssetPath(p) {
+    return /\.(iso|bin|cue|mdf|mds|wbfs|rvz|chd|bik|smk|mp4|mkv|webm|png|jpg|jpeg|webp|wav|ogg|pak|wad|upk|gr2|7z|zip)$/i.test(p);
+  }
+
+  function parseRepo(input) {
+    input = (input || "").trim();
+    if (!input) return null;
+    let m = input.match(/^([^\/\s]+)\/([^\/\s#?]+)/);
+    if (m && !/^https?:/i.test(input)) {
+      return { owner: m[1], repo: m[2].replace(/\.git$/, "") };
+    }
+    try {
+      const u = new URL(input);
+      if (!/github\.com$/i.test(u.hostname)) return null;
+      const parts = u.pathname.split("/").filter(Boolean);
+      if (parts.length < 2) return null;
+      return { owner: parts[0], repo: parts[1].replace(/\.git$/, "") };
+    } catch (e) { return null; }
+  }
+
+  function ghHeaders() {
+    const h = { Accept: "application/vnd.github+json" };
+    const tok = ghTokenEl.value.trim();
+    if (tok) h.Authorization = "Bearer " + tok;
+    return h;
+  }
+
+  async function gh(reqUrl) {
+    const res = await fetch(reqUrl, { headers: ghHeaders() });
+    if (res.status === 404) throw new Error("Not found: " + reqUrl);
+    if (res.status === 403) throw new Error("GitHub API rate limit hit. Add a GH token or wait and retry.");
+    if (!res.ok) throw new Error("GitHub API " + res.status + " " + res.statusText);
+    return res.json();
+  }
+
+  function syncUrl(owner, repo) {
+    const value = owner + "/" + repo;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set("url", value);
+      history.replaceState(null, "", u.toString());
+    } catch (e) {}
+  }
+
+  async function loadDriveSnapshot(repoName) {
+    const snapUrl = driveSnapEl.value.trim();
+    if (!snapUrl) return [];
+    try {
+      const res = await fetch(snapUrl);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const entries = Array.isArray(data) ? data : (data.files || data.items || []);
+      const slug = (repoName || "").toLowerCase();
+      return entries
+        .filter(function (item) {
+          const p = (item.path || item.name || "").toLowerCase();
+          return !slug || p.includes(slug);
+        })
+        .map(function (item) {
+          const rawPath = (item.path || item.name || "").replace(/^\/+/, "");
+          const idx = slug ? rawPath.toLowerCase().indexOf(slug) : -1;
+          const relPath = idx >= 0 ? rawPath.slice(idx + slug.length).replace(/^\/+/, "") || rawPath : rawPath;
+          return {
+            path: relPath,
+            type: item.type === "dir" || item.type === "folder" ? "dir" : "file",
+            inDrive: true,
+            driveUrl: item.download_url || item.url || item.link || "",
+            size: item.size || item.bytes || 0
+          };
+        });
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async function loadRepo(input) {
+    const parsed = parseRepo(input);
+    if (!parsed) {
+      document.title = BASE_TITLE;
+      setStatus("Enter a GitHub URL or owner/repo");
+      return;
+    }
+
+    setStatus("Loading…");
+    treeEl.textContent = "";
+    files = [];
+    repoInfo = null;
+    selectedPath = null;
+    selectedIsDir = false;
+    setRawButtons(false);
+
+    try {
+      const info = await gh(API + "/repos/" + parsed.owner + "/" + parsed.repo);
+      const branch = info.default_branch;
+      repoInfo = { owner: parsed.owner, repo: parsed.repo, branch };
+      document.title = repoInfo.repo;
+      syncUrl(repoInfo.owner, repoInfo.repo);
+
+      const [tree, commitsData, driveMatches] = await Promise.all([
+        gh(API + "/repos/" + parsed.owner + "/" + parsed.repo + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1"),
+        gh(API + "/repos/" + parsed.owner + "/" + parsed.repo + "/commits?per_page=20").catch(function () { return []; }),
+        loadDriveSnapshot(parsed.repo)
+      ]);
+
+      const mergedMap = new Map();
+      (tree.tree || []).forEach(function (n) {
+        if (n.type === "blob" || n.type === "tree") {
+          mergedMap.set(n.path, {
+            path: n.path,
+            type: n.type === "tree" ? "dir" : "file",
+            inDrive: false,
+            driveUrl: "",
+            size: n.size || 0
+          });
+        }
+      });
+
+      driveMatches.forEach(function (d) {
+        if (!d.path) return;
+        if (mergedMap.has(d.path)) {
+          const existing = mergedMap.get(d.path);
+          existing.inDrive = true;
+          existing.driveUrl = d.driveUrl;
+          existing.size = d.size || existing.size;
+        } else {
+          mergedMap.set(d.path, d);
+        }
+      });
+
+      files = Array.from(mergedMap.values());
+      const driveTotal = files.filter(function (f) { return f.inDrive; }).length;
+      driveCountEl.textContent = "Drive: " + driveTotal;
+      setStatus((tree.truncated ? "(truncated) " : "") + files.length + " items (" + driveTotal + " Drive)");
+      setRawButtons(true);
+      render();
+      renderTimeline(Array.isArray(commitsData) ? commitsData : []);
+    } catch (err) {
+      document.title = BASE_TITLE;
+      setStatus(err.message || String(err));
+    }
+  }
+
+  // ---------- URL builders ----------
+  function rawFileUrl(path) {
+    return RAW + repoInfo.owner + "/" + repoInfo.repo + "/" + repoInfo.branch + "/" + path;
+  }
+
+  function treeApiUrl() {
+    return API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo +
+           "/git/trees/" + encodeURIComponent(repoInfo.branch) + "?recursive=1";
+  }
+
+  function currentRawTarget() {
+    if (!repoInfo) return null;
+    if (selectedPath && !selectedIsDir) {
+      const item = files.find(function (f) { return f.path === selectedPath; });
+      if (item && item.inDrive && item.driveUrl) return item.driveUrl;
+      return rawFileUrl(selectedPath);
+    }
+    return treeApiUrl();
+  }
+
+  function setRawButtons(enabled) {
+    copyRawBtn.disabled = !enabled;
+    openRawBtn.disabled = !enabled;
+  }
+
+  // ---------- clipboard ----------
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-1000px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function flash(btn, text) {
+    const original = btn.textContent;
+    btn.textContent = text;
+    btn.classList.add("flash");
+    setTimeout(function () {
+      btn.textContent = original;
+      btn.classList.remove("flash");
+    }, 1200);
+  }
+
+  copyRawBtn.addEventListener("click", async function () {
+    const target = currentRawTarget();
+    if (!target) return;
+    const ok = await copyText(target);
+    if (ok) flash(copyRawBtn, "Copied!");
+    else window.prompt("Copy this URL:", target);
+  });
+
+  openRawBtn.addEventListener("click", function () {
+    const target = currentRawTarget();
+    if (!target) return;
+    window.open(target, "_blank", "noopener,noreferrer");
+  });
+
+  // ---------- tree structure ----------
+  function buildTree(items) {
+    const root = { name: "", type: "dir", inDrive: false, children: {} };
+    items.forEach(function (it) {
+      const parts = it.path.split("/");
+      let node = root;
+      parts.forEach(function (part, i) {
+        const isLeaf = (i === parts.length - 1);
+        if (!node.children[part]) {
+          node.children[part] = {
+            name: part,
+            type: isLeaf ? it.type : "dir",
+            inDrive: Boolean(it.inDrive),
+            driveUrl: it.driveUrl || "",
+            size: it.size || 0,
+            children: {}
+          };
+        } else if (it.inDrive) {
+          node.children[part].inDrive = true;
+          if (it.driveUrl) node.children[part].driveUrl = it.driveUrl;
+        }
+        node = node.children[part];
+      });
+    });
+    return root;
+  }
+
+  function isHtml(name) { return /\.html?$/i.test(name); }
+
+  function hrefFor(path, isDir, child) {
+    if (child && child.inDrive && child.driveUrl) return child.driveUrl;
+    if (isDir) {
+      return "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/tree/" + repoInfo.branch + "/" + path;
+    }
+    if (isHtml(path)) {
+      const ghUrl = "https://github.com/" + repoInfo.owner + "/" + repoInfo.repo + "/blob/" + repoInfo.branch + "/" + path;
+      return PREVIEW + ghUrl;
+    }
+    return rawFileUrl(path);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function render() {
+    if (!repoInfo) { treeEl.textContent = ""; return; }
+    const filterTerm = (treeFilterEl.value || "").trim().toLowerCase();
+    const filtered = filterTerm
+      ? files.filter(function (f) { return f.path.toLowerCase().includes(filterTerm); })
+      : files;
+    const root = buildTree(filtered);
+    const out = [];
+
+    function walk(node, depth, prefixPath) {
+      const names = Object.keys(node.children).sort(function (a, b) {
+        const ca = node.children[a], cb = node.children[b];
+        if (ca.type !== cb.type) return ca.type === "dir" ? -1 : 1;
+        return a.localeCompare(b);
+      });
+
+      names.forEach(function (name, idx) {
+        const child = node.children[name];
+        const isLast = idx === names.length - 1;
+        const indent = "  ".repeat(depth);
+        const branchChar = depth === 0 ? "" : (isLast ? "└─ " : "├─ ");
+        const fullPath = prefixPath ? prefixPath + "/" + name : name;
+        const showGreen = child.inDrive || (child.type === "file" && isDriveAssetPath(name));
+
+        const clsName = showGreen
+          ? "drive-item"
+          : (child.type === "dir" ? "folder" : "file");
+        const suffix = child.type === "dir" ? "/" : "";
+        const badge = showGreen ? ' <span class="drive-tag">[Drive]</span>' : "";
+        const label = '<span class="' + clsName + '">' + escapeHtml(name + suffix) + "</span>" + badge;
+
+        const isSelected = (selectedPath === fullPath);
+        const rowClass = "row" + (isSelected ? " selected" : "");
+        const dataAttr = ' data-path="' + escapeHtml(fullPath) + '" data-isdir="' + (child.type === "dir" ? "1" : "0") + '"';
+
+        let inner;
+        if (linksOn) {
+          const href = hrefFor(fullPath, child.type === "dir", child);
+          const cls = (child.type === "file" && isHtml(name) && !showGreen) ? "html-link" : "";
+          inner = '<a class="' + cls + '" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + label + "</a>";
+        } else {
+          inner = label;
+        }
+
+        out.push(indent + branchChar + '<span class="' + rowClass + '"' + dataAttr + ">" + inner + "</span>");
+
+        if (child.type === "dir" && Object.keys(child.children).length) {
+          walk(child, depth + 1, fullPath);
+        }
+      });
+    }
+
+    walk(root, 0, "");
+    treeEl.innerHTML = out.join("\n");
+  }
+
+  async function inspectSelectedFile(path, isDir) {
+    selectedFileInfoEl.textContent = path + (isDir ? "/" : "");
+    patchBoxEl.classList.remove("dim");
+    if (isDir) {
+      patchBoxEl.textContent = "Directory: " + path + "/\nSelect a file to inspect raw contents or Drive asset info.";
+      return;
+    }
+    const meta = files.find(function (f) { return f.path === path; });
+    if (meta && meta.inDrive) {
+      patchBoxEl.textContent =
+        "Google Drive Asset: " + path + "\n" +
+        "Size: " + (meta.size || "unknown") + " bytes\n" +
+        "URL: " + (meta.driveUrl || "(not in snapshot)") + "\n" +
+        "Actions: Use Play HostGame / Game-to-Remake for ISOs or Open SD/HD Editor for video/cutscenes.";
+      return;
+    }
+    patchBoxEl.textContent = "Fetching raw file…";
+    try {
+      const res = await fetch(rawFileUrl(path));
+      const txt = await res.text();
+      patchBoxEl.textContent = txt.slice(0, 12000);
+    } catch (e) {
+      patchBoxEl.textContent = "Could not load raw file: " + e.message;
+    }
+  }
+
+  treeEl.addEventListener("click", function (e) {
+    const row = e.target.closest(".row");
+    if (!row) return;
+    const path = row.getAttribute("data-path");
+    const isDir = row.getAttribute("data-isdir") === "1";
+
+    if (linksOn && e.target.tagName === "A") {
+      selectedPath = path;
+      selectedIsDir = isDir;
+      highlightSelected();
+      inspectSelectedFile(path, isDir);
+      return;
+    }
+
+    if (selectedPath === path) {
+      selectedPath = null;
+      selectedIsDir = false;
+    } else {
+      selectedPath = path;
+      selectedIsDir = isDir;
+      inspectSelectedFile(path, isDir);
+    }
+    highlightSelected();
+  });
+
+  function highlightSelected() {
+    treeEl.querySelectorAll(".row.selected").forEach(function (el) {
+      el.classList.remove("selected");
+    });
+    if (selectedPath) {
+      treeEl.querySelectorAll(".row").forEach(function (el) {
+        if (el.getAttribute("data-path") === selectedPath) el.classList.add("selected");
+      });
+    }
+  }
+
+  // ---------- timeline & diffs ----------
+  function renderTimeline(commits) {
+    commitCountEl.textContent = commits.length ? commits.length + " commits" : "";
+    if (!commits.length) {
+      timelineListEl.innerHTML = '<span class="dim">No commits found.</span>';
+      return;
+    }
+    timelineListEl.innerHTML = commits.map(function (c) {
+      const dt = (c.commit && c.commit.author && c.commit.author.date) ? c.commit.author.date.slice(0, 10) : "";
+      const msg = ((c.commit && c.commit.message) || "").split("\n")[0];
+      return '<div class="commit-row" data-sha="' + escapeHtml(c.sha) + '">' +
+        '<div class="commit-meta">' + escapeHtml(dt + " · " + c.sha.slice(0, 7)) + '</div>' +
+        '<div>' + escapeHtml(msg) + '</div></div>';
+    }).join("");
+  }
+
+  timelineListEl.addEventListener("click", async function (e) {
+    const row = e.target.closest(".commit-row");
+    if (!row || !repoInfo) return;
+    const sha = row.getAttribute("data-sha");
+    activeCommitSha = sha;
+    timelineListEl.querySelectorAll(".commit-row").forEach(function (r) { r.classList.remove("active"); });
+    row.classList.add("active");
+
+    diffTitleEl.textContent = "Loading commit " + sha.slice(0, 7) + "…";
+    try {
+      const detail = await gh(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/commits/" + sha);
+      const cFiles = detail.files || [];
+      diffTitleEl.textContent = "Commit " + sha.slice(0, 7) + " (" + cFiles.length + " files)";
+      diffRowsEl.innerHTML = cFiles.map(function (f, i) {
+        const green = isDriveAssetPath(f.filename) || files.some(function (x) { return x.inDrive && x.path.endsWith(f.filename); });
+        return '<tr data-idx="' + i + '" style="cursor:pointer;' + (green ? "color:var(--drive-green)" : "") + '">' +
+          '<td>' + escapeHtml(f.filename) + '</td>' +
+          '<td>' + (green ? "Drive/Asset" : "GitHub") + '</td>' +
+          '<td>' + escapeHtml(f.status) + '</td>' +
+          '<td>+' + (f.additions || 0) + ' / -' + (f.deletions || 0) + '</td></tr>';
+      }).join("") || '<tr><td colspan="4" class="dim">No file changes in commit.</td></tr>';
+
+      diffRowsEl.querySelectorAll("tr").forEach(function (tr) {
+        tr.addEventListener("click", function () {
+          const f = cFiles[Number(tr.getAttribute("data-idx"))];
+          patchBoxEl.classList.remove("dim");
+          patchBoxEl.textContent = f.patch || "(Binary or large asset; no text diff)";
+        });
+      });
+
+      if (cFiles[0]) {
+        patchBoxEl.classList.remove("dim");
+        patchBoxEl.textContent = cFiles[0].patch || "(Binary or large asset; no text diff)";
+      }
+    } catch (err) {
+      diffTitleEl.textContent = "Diff error";
+      patchBoxEl.textContent = err.message;
+    }
+  });
+
+  // ---------- top-right remake & lab actions ----------
+  function showDialog(title, html) {
+    dialogTitleEl.textContent = title;
+    dialogContentEl.innerHTML = html;
+    runnerDialog.showModal();
+  }
+
+  document.getElementById("compileBtn").addEventListener("click", async function () {
+    if (!repoInfo) {
+      showDialog("Compile GameRemake", "<p>Load a repository first (<code>owner/repo</code>).</p>");
+      return;
+    }
+    const tok = ghTokenEl.value.trim();
+    if (!tok) {
+      showDialog("Compile GameRemake (GitHub Actions)",
+        "<p>Enter a GitHub token with workflow scope to dispatch <code>build.yml</code> for <code>" +
+        escapeHtml(repoInfo.owner + "/" + repoInfo.repo) +
+        "</code> (targets: <code>win_x64</code>, <code>win_x86</code>, <code>macos_intel</code>, <code>macos_m</code>, <code>wasm</code>).</p>");
+      return;
+    }
+    const res = await fetch(API + "/repos/" + repoInfo.owner + "/" + repoInfo.repo + "/actions/workflows/build.yml/dispatches", {
+      method: "POST",
+      headers: Object.assign({}, ghHeaders(), { "Content-Type": "application/json" }),
+      body: JSON.stringify({ ref: repoInfo.branch, inputs: { target: "all" } })
+    });
+    showDialog("Compile GameRemake Dispatched",
+      "<p>Workflow dispatch status: <strong>" + res.status + "</strong>. Monitor progress in GitHub Actions and releases.</p>");
+  });
+
+  document.getElementById("playRemakeBtn").addEventListener("click", function () {
+    const pagesUrl = repoInfo
+      ? "https://" + repoInfo.owner + ".github.io/" + repoInfo.repo + "/"
+      : "./index.html";
+    showDialog("Play GameRemake (GitHub Pages / WebAssembly)",
+      '<p>Build URL: <a href="' + escapeHtml(pagesUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(pagesUrl) + '</a></p>' +
+      '<iframe src="' + escapeHtml(pagesUrl) + '" style="width:100%;height:400px;border:1px solid #888;background:#000"></iframe>');
+  });
+
+  function openEmulatorModal(title, desc) {
+    showDialog(title,
+      "<p>" + desc + "</p>" +
+      '<p><label>Load local ISO / ROM / archive: <input type="file" id="isoPicker" /></label></p>' +
+      '<p id="isoStatus" class="dim">No local file loaded yet.</p>');
+    const picker = document.getElementById("isoPicker");
+    if (picker) {
+      picker.addEventListener("change", function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          document.getElementById("isoStatus").textContent =
+            "Selected in browser: " + file.name + " (" + (file.size / (1024 * 1024)).toFixed(1) + " MB)";
+        }
+      });
+    }
+  }
+
+  document.getElementById("playHostBtn").addEventListener("click", function () {
+    openEmulatorModal("Play HostGame (Emulator / WASM)",
+      "Launch or load the host game build/ISO (PC, PS1, PS2, Wii, or Xbox 360 reference) to test gameplay feel.");
+  });
+
+  document.getElementById("playTargetBtn").addEventListener("click", function () {
+    openEmulatorModal("Play Game-to-Remake (Original Target Reference)",
+      "Launch or load the original game being remade so you can compare level design, camera feel, and mechanics against your remake.");
+  });
+
+  function openVideoEditorModal() {
+    const targetFile = selectedPath || "(none selected)";
+    showDialog("SD/HD Video & Cutscene Editor (Starlight Mini + Timeline)",
+      "<p>Selected file: <strong>" + escapeHtml(targetFile) + "</strong></p>" +
+      "<p>Configure clip trim and Starlight Mini 4K upscale / DaVinci-style SD-HD comparison parameters for your Colab/GPU worker:</p>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">' +
+      '<label>Start: <input id="clipStart" value="00:00" style="width:70px;" /></label>' +
+      '<label>End: <input id="clipEnd" value="01:00" style="width:70px;" /></label>' +
+      '<label>Mode: <select id="clipMode"><option>Starlight Mini 4K</option><option>SD/HD Side-by-Side</option><option>Cutscene Export</option></select></label>' +
+      "</div>" +
+      '<pre class="patch-box">' + escapeHtml(JSON.stringify({
+        repo: repoInfo ? repoInfo.owner + "/" + repoInfo.repo : null,
+        asset: selectedPath,
+        upscaler: "starlight-mini-4k",
+        view: "sd-hd-comparison"
+      }, null, 2)) + "</pre>");
+  }
+
+  document.getElementById("videoLabBtn").addEventListener("click", openVideoEditorModal);
+  document.getElementById("openVideoFromGem").addEventListener("click", openVideoEditorModal);
+  closeDialogBtn.addEventListener("click", function () { runnerDialog.close(); });
+
+  // ---------- Gemini assistant ----------
+  sendGeminiBtn.addEventListener("click", async function () {
+    const prompt = geminiPromptEl.value.trim();
+    if (!prompt) return;
+    const apiKey = gemKeyEl.value.trim();
+
+    const contextPayload = [
+      "Repo: " + (repoInfo ? repoInfo.owner + "/" + repoInfo.repo + "@" + repoInfo.branch : "none"),
+      "Selected path: " + (selectedPath || "none"),
+      "Commit SHA: " + (activeCommitSha || "none"),
+      "Context:\n" + patchBoxEl.textContent.slice(0, 2500)
+    ].join("\n");
+
+    geminiOutputEl.classList.remove("dim");
+    geminiOutputEl.textContent += "\n\n> " + prompt + "\n";
+
+    if (!apiKey) {
+      geminiOutputEl.textContent += "[Enter a Gemini API key in the top bar to send live prompts. Context ready: " +
+        contextPayload.length + " chars]";
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: contextPayload + "\n\nTask: " + prompt }] }]
+          })
+        }
+      );
+      const data = await res.json();
+      const reply = (data.candidates && data.candidates[0] && data.candidates[0].content &&
+        data.candidates[0].content.parts && data.candidates[0].content.parts[0] &&
+        data.candidates[0].content.parts[0].text) || JSON.stringify(data);
+      geminiOutputEl.textContent += reply;
+    } catch (err) {
+      geminiOutputEl.textContent += "Gemini request failed: " + err.message;
+    }
+  });
+
+  function updateToggle() {
+    toggleBtn.textContent = "Links: " + (linksOn ? "on" : "off");
+  }
+
+  loadBtn.addEventListener("click", function () { loadRepo(urlEl.value); });
+  urlEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") loadRepo(urlEl.value);
+  });
+  treeFilterEl.addEventListener("input", render);
+  toggleBtn.addEventListener("click", function () {
+    linksOn = !linksOn;
+    updateToggle();
+    render();
+  });
+
+  const params = new URLSearchParams(location.search);
+  const initial = params.get("url");
+  if (initial) {
+    urlEl.value = initial;
+    loadRepo(initial);
+  }
+
+  updateToggle();
+})();
+</script>
+</body>
+</html>
